@@ -1,2 +1,47 @@
-# axiom
-AI-native programming language designed for multi-agent development, verifiable safety, deterministic debugging, and high-performance native execution, with post-quantum cryptography as its ultimate engineering challenge.
+# AXIOM
+
+[English](README.md) | [Español](README.es.md)
+
+**Designed by Intelligence. Verified by Evidence. Executed by Silicon.**
+
+AXIOM is an experimental AI-native programming language project designed for multi-agent development, verifiable safety, deterministic debugging and native execution. Its long-term engineering challenge is implementing ML-KEM-768 in AXIOM itself.
+
+## Current status: 0.1.0 arithmetic prototype
+
+This dependency-free Rust crate implements checked signed 64-bit arithmetic and a JSON command-line interface. It is not yet an AXIOM compiler, VM, sandbox or cryptographic implementation. No formal proof or Apple M4 benchmark is claimed. The tests are supplied but have not been executed in the packaging environment.
+
+## Getting started (Apple Silicon)
+
+Install Apple's command-line tools (`xcode-select --install`, if missing) and stable Rust from https://rustup.rs/. Rust 1.70 or newer is required. From the repository root:
+
+```sh
+rustc -vV
+cargo fmt
+cargo clippy --all-targets -- -D warnings
+cargo test --locked
+cargo build --release --locked
+file target/release/axiom
+./target/release/axiom add 12 4
+./target/release/axiom div 12 0
+```
+
+Expected host: `aarch64-apple-darwin`. Expected binary: ARM64 Mach-O. Expected JSON: `{"ok":"16"}` and `{"error":"DIVISION_BY_ZERO"}`. Integer results are decimal strings to preserve full I64 precision.
+
+## Repository layout
+
+- `src/lib.rs`: arithmetic semantics.
+- `src/main.rs`: CLI adapter.
+- `tests/`: boundary, deterministic differential and CLI tests.
+- [Arithmetic specification](specification/arithmetic.md): draft shared contract.
+
+The differential test is designed to compare 40,324 operations against an i128 reference, using seed 42 and boundary-biased inputs. It is not an independently authored Tesela implementation or a proof.
+
+## Roadmap
+
+1. Freeze core semantics and compare independently with Tesela.
+2. Implement AXS, typed AXIR and deterministic VM.
+3. Generate native ARM64 executables and bind evidence to artifacts.
+4. Add agent debugging isolation and release authorization.
+5. Add fixed arrays, secret types and verified cryptographic operations; pursue ML-KEM-768 with official vectors and external audit.
+
+Apple Silicon is the first target. The founder retains release authority. Experimental cryptography must not be used in production. License selection is pending founder approval.
