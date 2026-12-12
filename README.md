@@ -6,7 +6,7 @@
 
 AXIOM is an experimental AI-native programming language project designed for multi-agent development, verifiable safety, deterministic debugging and native execution. Its long-term engineering challenge is implementing ML-KEM-768 in AXIOM itself.
 
-## Current status: 0.1.0 arithmetic prototype
+## Current status: 0.2.0 arithmetic prototype
 
 This dependency-free Rust crate implements checked signed 64-bit arithmetic and a JSON command-line interface. It is not yet an AXIOM compiler, VM, sandbox or cryptographic implementation. No formal proof or Apple M4 benchmark is claimed. The tests are supplied but have not been executed in the packaging environment.
 
@@ -45,3 +45,8 @@ The differential test is designed to compare 40,324 operations against an i128 r
 5. Add fixed arrays, secret types and verified cryptographic operations; pursue ML-KEM-768 with official vectors and external audit.
 
 Apple Silicon is the first target. The founder retains release authority. Experimental cryptography must not be used in production. License selection is pending founder approval.
+
+## 0.2.0 preview
+[AXS preview specification](specification/axs-preview.md). Run `cargo fmt`, `cargo test --locked`, `cargo build --release --locked`. Then `./target/release/axiom run examples/add.axm --a 12 --b 4` and `./target/release/axiom graph examples/add.axm`.
+
+Cross-check (Python 3 transport only): `python3 interoperability/compare.py independent/tesela/results/cases.jsonl independent/tesela/results/spec.jsonl`. Rust compilation and cross-check pending on the founder's Mac. No full compiler yet.

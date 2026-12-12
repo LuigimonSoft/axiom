@@ -1,0 +1,6 @@
+unit addition
+input a:I64 b:I64
+output Result<I64,ArithmeticError>
+effects {}
+return checked.add a b
+end

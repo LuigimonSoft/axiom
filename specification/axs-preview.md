@@ -1,0 +1,4 @@
+# AXS preview 1 (provisional)
+Whitespace-separated tokens; fixed signature two I64 inputs a,b, Result<I64,ArithmeticError>, empty effects. One checked operation add/sub/mul/div with operands a or b, in order. Unit names ASCII identifiers. See examples/add.axm. Graph JSON has fixed field order and no whitespace; not yet a semantic hash or full canonical AXS standard. No AXIR, VM, native code generation or sandbox yet.
+
+Wire preview follows Tesela I-001 through I-005 and PR-1 for well-formed cases. Python transports JSONL to Rust using three UTF-8 hex fields separated by tabs; arithmetic and literal validation occur exclusively in Rust. Missing operand defaults to empty; malformed protocol rejected. Strict duplicate ID rejection is intentional. Full malformed JSON parity is not promised. Legacy CLI remains unchanged. Founder approval of final protocol pending.
