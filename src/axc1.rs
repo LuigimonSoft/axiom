@@ -1,4 +1,4 @@
-//! Strict AXC/1 revision 1.1 decoder and canonical encoder.
+//! Strict AXC/1 revision 1.2 decoder and canonical encoder.
 use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
 
@@ -208,7 +208,7 @@ pub fn hash(domain: &str, data: &[u8]) -> R<String> {
     h.update(b"\0");
     h.update((data.len() as u64).to_be_bytes());
     h.update(data);
-    Ok(format!("sha256:{:x}", h.finalize()))
+    Ok(format!("axc1-sha256:{:x}", h.finalize()))
 }
 pub fn certificate_id(bytes: &[u8]) -> R<String> {
     let mut v = decode(bytes)?;
