@@ -59,9 +59,14 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let (Ok(a), Ok(b)) = (args[2].parse::<i64>(), args[3].parse::<i64>()) else {
-        eprintln!("Invalid I64 input");
-        return ExitCode::from(2);
+    let (a, b) = match axiom::wire::literal(&args[2])
+        .and_then(|a| axiom::wire::literal(&args[3]).map(|b| (a, b)))
+    {
+        Ok(pair) => pair,
+        Err(e) => {
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
     };
     match evaluate(op, a, b) {
         Ok(value) => println!("{{\"ok\":\"{value}\"}}"),
