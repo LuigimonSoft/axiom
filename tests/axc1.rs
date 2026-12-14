@@ -25,6 +25,10 @@ fn local_regressions() {
 fn tesela_conformance() {
     let root = std::env::var("TESELA_ROOT").expect("set TESELA_ROOT");
     let raw = fs::read(format!("{root}/spec/axc1-vectors.json")).unwrap();
+    use sha2::{Digest, Sha256};
+    let spec = fs::read(format!("{root}/docs/AXC1-SPEC.md")).unwrap();
+    assert_eq!(format!("{:x}", Sha256::digest(&spec)), "f597e1aafc4a88b500d6639878578e86cb267f86210c44d95b819f70a8c46088");
+    assert_eq!(format!("{:x}", Sha256::digest(&raw)), "5825bd775154c1d717c26a9ba4361bf6ef1fa08718b1dc3fbf0dd772c2470ef0");
     let v = decode(&raw).unwrap();
     let vectors = array(field(&v,"vectors"));
     assert_eq!(vectors.len(),61);
@@ -47,5 +51,5 @@ fn tesela_conformance() {
         assert_eq!(hash(string(field(t,"domain")), &hex(string(field(t,"data_hex")))).unwrap(),string(field(t,"hash")));
     }
     let cert = fs::read(format!("{root}/crosscheck/cross-evidence.json")).unwrap();
-    assert_eq!(certificate_id(&cert).unwrap(),"sha256:a157821cbd2dd4f1b237c55325a6c01b0abac2589f24eac021a8c889f03f96f8");
+    assert_eq!(certificate_id(&cert).unwrap(),"axc1-sha256:77593d3393649c71214121b64ec2a8d74e61f5430d9390d0417ebc01a63998e8");
 }
