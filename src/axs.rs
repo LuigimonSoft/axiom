@@ -7,7 +7,20 @@ pub struct Graph {
     pub operands: [usize; 2],
 }
 fn identifier(s: &str) -> bool {
-    if s.len() > 128 || matches!(s, "unit" | "input" | "output" | "effects" | "return" | "end" | "I64" | "Result" | "ArithmeticError") {
+    if s.len() > 128
+        || matches!(
+            s,
+            "unit"
+                | "input"
+                | "output"
+                | "effects"
+                | "return"
+                | "end"
+                | "I64"
+                | "Result"
+                | "ArithmeticError"
+        )
+    {
         return false;
     }
     let mut b = s.bytes();

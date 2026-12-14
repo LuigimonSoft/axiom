@@ -1,6 +1,6 @@
 //! Strict AXC/1 revision 1.2 decoder and canonical encoder.
-use std::collections::BTreeMap;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Value {
@@ -19,23 +19,46 @@ pub fn decode(bytes: &[u8]) -> R<Value> {
     let mut p = Parser { s, i: 0 };
     let v = p.value(0)?;
     p.ws();
-    if p.i != s.len() { return Err("trailing"); }
+    if p.i != s.len() {
+        return Err("trailing");
+    }
     Ok(v)
 }
-struct Parser<'a> { s: &'a str, i: usize }
+struct Parser<'a> {
+    s: &'a str,
+    i: usize,
+}
 impl Parser<'_> {
-    fn peek(&self) -> Option<u8> { self.s.as_bytes().get(self.i).copied() }
+    fn peek(&self) -> Option<u8> {
+        self.s.as_bytes().get(self.i).copied()
+    }
     fn ws(&mut self) {
-        while matches!(self.peek(), Some(b' ' | b'\t' | b'\r' | b'\n')) { self.i += 1; }
+        while matches!(self.peek(), Some(b' ' | b'\t' | b'\r' | b'\n')) {
+            self.i += 1;
+        }
     }
     fn take(&mut self, b: u8) -> bool {
-        if self.peek() == Some(b) { self.i += 1; true } else { false }
+        if self.peek() == Some(b) {
+            self.i += 1;
+            true
+        } else {
+            false
+        }
     }
     fn expect(&mut self, b: u8) -> R<()> {
-        if self.take(b) { Ok(()) } else { Err("syntax") }
+        if self.take(b) {
+            Ok(())
+        } else {
+            Err("syntax")
+        }
     }
     fn word(&mut self, w: &str, v: Value) -> R<Value> {
-        if self.s[self.i..].starts_with(w) { self.i += w.len(); Ok(v) } else { Err("syntax") }
+        if self.s[self.i..].starts_with(w) {
+            self.i += w.len();
+            Ok(v)
+        } else {
+            Err("syntax")
+        }
     }
     fn value(&mut self, depth: usize) -> R<Value> {
         self.ws();
@@ -54,7 +77,9 @@ impl Parser<'_> {
                     loop {
                         a.push(self.value(depth + 1)?);
                         self.ws();
-                        if self.take(b']') { break; }
+                        if self.take(b']') {
+                            break;
+                        }
                         self.expect(b',')?;
                     }
                 }
@@ -68,12 +93,16 @@ impl Parser<'_> {
                     loop {
                         self.ws();
                         let k = self.string()?;
-                        if !k.is_ascii() || m.contains_key(&k) { return Err("key"); }
+                        if !k.is_ascii() || m.contains_key(&k) {
+                            return Err("key");
+                        }
                         self.ws();
                         self.expect(b':')?;
                         m.insert(k, self.value(depth + 1)?);
                         self.ws();
-                        if self.take(b'}') { break; }
+                        if self.take(b'}') {
+                            break;
+                        }
                         self.expect(b',')?;
                     }
                 }
@@ -85,9 +114,13 @@ impl Parser<'_> {
     fn integer(&mut self) -> R<Value> {
         let start = self.i;
         self.take(b'-');
-        while matches!(self.peek(), Some(b'0'..=b'9')) { self.i += 1; }
+        while matches!(self.peek(), Some(b'0'..=b'9')) {
+            self.i += 1;
+        }
         let n = crate::wire::literal(&self.s[start..self.i])?;
-        if !(-LIMIT..=LIMIT).contains(&n) { return Err("integer range"); }
+        if !(-LIMIT..=LIMIT).contains(&n) {
+            return Err("integer range");
+        }
         Ok(Value::Int(n))
     }
     fn hex4(&mut self) -> R<u32> {
@@ -95,13 +128,13 @@ impl Parser<'_> {
         for _ in 0..4 {
             let b = self.peek().ok_or("escape")?;
             let d = match b {
-                b'0'..=b'9' => b-b'0',
-                b'a'..=b'f' => b-b'a'+10,
-                b'A'..=b'F' => b-b'A'+10,
+                b'0'..=b'9' => b - b'0',
+                b'a'..=b'f' => b - b'a' + 10,
+                b'A'..=b'F' => b - b'A' + 10,
                 _ => return Err("escape"),
             };
             self.i += 1;
-            n = n*16 + u32::from(d);
+            n = n * 16 + u32::from(d);
         }
         Ok(n)
     }
@@ -110,24 +143,34 @@ impl Parser<'_> {
         let mut out = String::new();
         loop {
             match self.peek().ok_or("string")? {
-                b'"' => { self.i += 1; return Ok(out); }
+                b'"' => {
+                    self.i += 1;
+                    return Ok(out);
+                }
                 0..=31 => return Err("control"),
                 b'\\' => {
                     self.i += 1;
                     let b = self.peek().ok_or("escape")?;
                     self.i += 1;
                     out.push(match b {
-                        b'"' => '"', b'\\' => '\\', b'/' => '/',
-                        b'b' => '\x08', b'f' => '\x0c', b'n' => '\n',
-                        b'r' => '\r', b't' => '\t',
+                        b'"' => '"',
+                        b'\\' => '\\',
+                        b'/' => '/',
+                        b'b' => '\x08',
+                        b'f' => '\x0c',
+                        b'n' => '\n',
+                        b'r' => '\r',
+                        b't' => '\t',
                         b'u' => {
                             let mut n = self.hex4()?;
                             if (0xd800..=0xdbff).contains(&n) {
                                 self.expect(b'\\')?;
                                 self.expect(b'u')?;
                                 let low = self.hex4()?;
-                                if !(0xdc00..=0xdfff).contains(&low) { return Err("surrogate"); }
-                                n = 0x10000 + ((n-0xd800)<<10) + low-0xdc00;
+                                if !(0xdc00..=0xdfff).contains(&low) {
+                                    return Err("surrogate");
+                                }
+                                n = 0x10000 + ((n - 0xd800) << 10) + low - 0xdc00;
                             }
                             char::from_u32(n).ok_or("scalar")?
                         }
@@ -155,7 +198,9 @@ fn quote(s: &str, out: &mut String) {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            '\0'..='\x1f' => { write!(out, "\\u{:04x}", c as u32).expect("String write"); }
+            '\0'..='\x1f' => {
+                write!(out, "\\u{:04x}", c as u32).expect("String write");
+            }
             _ => out.push(c),
         }
     }
@@ -164,30 +209,42 @@ fn quote(s: &str, out: &mut String) {
 fn emit(v: &Value, out: &mut String, depth: usize) -> R<()> {
     match v {
         Value::Null => out.push_str("null"),
-        Value::Bool(b) => out.push_str(if *b {"true"} else {"false"}),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
         Value::Int(n) => {
-            if !(-LIMIT..=LIMIT).contains(n) { return Err("integer range"); }
+            if !(-LIMIT..=LIMIT).contains(n) {
+                return Err("integer range");
+            }
             out.push_str(&n.to_string());
         }
         Value::String(s) => quote(s, out),
         Value::Array(a) => {
-            if depth >= 64 { return Err("depth"); }
+            if depth >= 64 {
+                return Err("depth");
+            }
             out.push('[');
             for (i, v) in a.iter().enumerate() {
-                if i != 0 { out.push(','); }
-                emit(v, out, depth+1)?;
+                if i != 0 {
+                    out.push(',');
+                }
+                emit(v, out, depth + 1)?;
             }
             out.push(']');
         }
         Value::Object(m) => {
-            if depth >= 64 { return Err("depth"); }
+            if depth >= 64 {
+                return Err("depth");
+            }
             out.push('{');
-            for (i, (k,v)) in m.iter().enumerate() {
-                if !k.is_ascii() { return Err("key"); }
-                if i != 0 { out.push(','); }
-                quote(k,out);
+            for (i, (k, v)) in m.iter().enumerate() {
+                if !k.is_ascii() {
+                    return Err("key");
+                }
+                if i != 0 {
+                    out.push(',');
+                }
+                quote(k, out);
                 out.push(':');
-                emit(v,out,depth+1)?;
+                emit(v, out, depth + 1)?;
             }
             out.push('}');
         }
@@ -199,9 +256,13 @@ pub fn encode(v: &Value) -> R<Vec<u8>> {
     emit(v, &mut out, 0)?;
     Ok(out.into_bytes())
 }
-pub fn canonicalize(bytes: &[u8]) -> R<Vec<u8>> { encode(&decode(bytes)?) }
+pub fn canonicalize(bytes: &[u8]) -> R<Vec<u8>> {
+    encode(&decode(bytes)?)
+}
 pub fn hash(domain: &str, data: &[u8]) -> R<String> {
-    if !domain.is_ascii() { return Err("domain"); }
+    if !domain.is_ascii() {
+        return Err("domain");
+    }
     let mut h = Sha256::new();
     h.update(b"axc/1\0");
     h.update(domain.as_bytes());
@@ -213,7 +274,9 @@ pub fn hash(domain: &str, data: &[u8]) -> R<String> {
 pub fn certificate_id(bytes: &[u8]) -> R<String> {
     let mut v = decode(bytes)?;
     match &mut v {
-        Value::Object(m) => { m.remove("id"); }
+        Value::Object(m) => {
+            m.remove("id");
+        }
         _ => return Err("certificate object"),
     }
     hash("cert", &encode(&v)?)
