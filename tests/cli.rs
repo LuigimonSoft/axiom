@@ -28,3 +28,21 @@ fn invalid_input() {
     assert_eq!(output.status.code(), Some(2));
     assert!(output.stdout.is_empty());
 }
+
+#[test]
+fn canonical_literals_and_priority() {
+    for (a, b, expected) in [
+        ("+1", "007", "bad_literal"),
+        ("-0", "1", "bad_literal"),
+        ("9223372036854775808", "+1", "out_of_range"),
+        ("1", "01", "bad_literal"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_axiom"))
+            .args(["add", a, b])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        assert!(output.stdout.is_empty());
+        assert_eq!(String::from_utf8(output.stderr).unwrap().trim(), expected);
+    }
+}
