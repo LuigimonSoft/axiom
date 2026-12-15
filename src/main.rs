@@ -14,7 +14,10 @@ fn main() -> ExitCode {
             }
         };
     }
-    if matches!(args.get(1).map(String::as_str), Some("run" | "graph" | "print")) {
+    if matches!(
+        args.get(1).map(String::as_str),
+        Some("run" | "graph" | "print")
+    ) {
         let result = (|| -> Result<(), String> {
             let mode = &args[1];
             if (mode != "run" && args.len() != 3) || (mode == "run" && args.len() != 7) {
