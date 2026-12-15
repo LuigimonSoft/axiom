@@ -19,7 +19,12 @@ fn git_head() -> String {
         }
     }
     if let Some(reference) = git(&["symbolic-ref", "-q", "HEAD"]) {
-        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", &reference]) {
+        if let Some(path) = git(&[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            &reference,
+        ]) {
             println!("cargo:rerun-if-changed={path}");
         }
     }
