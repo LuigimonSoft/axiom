@@ -61,11 +61,19 @@ jobs:
           rustup override set 1.85.1
           rustc -Vv
           cargo -V
+          rustfmt --version
           uname -a
 
       - name: Format
         working-directory: axiom
-        run: cargo fmt --all -- --check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! cargo +1.85.1 fmt --all -- --check; then
+            cargo +1.85.1 fmt --all
+            git diff --exit-code HEAD --
+            exit 1
+          fi
 
       - name: Unit and integration tests
         working-directory: axiom
