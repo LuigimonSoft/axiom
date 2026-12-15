@@ -94,7 +94,7 @@ fn tesela_conformance() {
     assert_eq!(report.comparisons, 357236);
     assert_eq!(report.divergences, 0);
 
-    // Re-signing a modified certificate must not bypass claim verification.
+    // Recomputing an ID is not a signature and must not bypass verification.
     let mut forged = decode(&cert).unwrap();
     if let Value::Object(ref mut fields) = forged {
         if let Value::Array(items) = fields.get_mut("evidence").unwrap() {
@@ -114,8 +114,59 @@ fn tesela_conformance() {
     let error = axiom::evidence::verify_cross(std::path::Path::new(&root), &raw).unwrap_err();
     assert_eq!(error, "claim mismatch: X1");
 
+    adversarial_cross(&root, &cert);
+
     assert_eq!(
         certificate_id(&cert).unwrap(),
         "axc1-sha256:77593d3393649c71214121b64ec2a8d74e61f5430d9390d0417ebc01a63998e8"
     );
+}
+
+fn object_mut(v: &mut Value) -> &mut std::collections::BTreeMap<String, Value> {
+    match v {
+        Value::Object(m) => m,
+        _ => panic!("object expected"),
+    }
+}
+
+fn array_mut(v: &mut Value) -> &mut Vec<Value> {
+    match v {
+        Value::Array(a) => a,
+        _ => panic!("array expected"),
+    }
+}
+
+fn reidentify(v: &mut Value) -> Vec<u8> {
+    let id = certificate_id(&axiom::axc1::encode(v).unwrap()).unwrap();
+    object_mut(v).insert("id".into(), Value::String(id));
+    axiom::axc1::encode(v).unwrap()
+}
+
+fn adversarial_cross(root: &str, cert: &[u8]) {
+    let root = std::path::Path::new(root);
+    for (key, value, expected) in [
+        ("hash", "invalid", "input hash mismatch"),
+        ("path", "../outside", "unsafe path"),
+        ("role", "cases_axiom", "duplicate input role"),
+    ] {
+        let mut v = decode(cert).unwrap();
+        let inputs = array_mut(object_mut(&mut v).get_mut("inputs").unwrap());
+        object_mut(&mut inputs[0]).insert(key.into(), Value::String(value.into()));
+        let raw = reidentify(&mut v);
+        let err = axiom::evidence::verify_cross(root, &raw).unwrap_err();
+        assert!(err.starts_with(expected), "{key}: {err}");
+    }
+    for (key, value, expected) in [
+        ("right", "tesela_on_tesela", "evidence roles must be distinct"),
+        ("right", "unknown", "unknown role"),
+        ("right", "axiom_linux_on_corpus", "row coverage mismatch"),
+        ("result", "proved", "unsupported or duplicate evidence"),
+    ] {
+        let mut v = decode(cert).unwrap();
+        let items = array_mut(object_mut(&mut v).get_mut("evidence").unwrap());
+        object_mut(&mut items[0]).insert(key.into(), Value::String(value.into()));
+        let raw = reidentify(&mut v);
+        let err = axiom::evidence::verify_cross(root, &raw).unwrap_err();
+        assert!(err.starts_with(expected), "{key}: {err}");
+    }
 }
