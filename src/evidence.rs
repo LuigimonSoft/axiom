@@ -314,9 +314,67 @@ pub fn execution_manifest_with_provenance(
     Ok(manifest)
 }
 
+/// Bind exact input and output bytes to a canonical execution manifest.
+/// This establishes content integrity, not that execution actually occurred.
+pub fn bind_execution(manifest: &Value, inputs: &[u8], results: &[u8]) -> R<Value> {
+    let schema = string(field(manifest, "schema")?)?;
+    if !matches!(schema, "execution-preview-1" | "execution-preview-2") {
+        return Err("unsupported execution manifest".into());
+    }
+    string(field(manifest, "artifact_hash")?)?;
+    let raw = crate::axc1::encode(manifest)?;
+    let mut fields = BTreeMap::new();
+    fields.insert("schema".into(), Value::String("binding-preview-1".into()));
+    fields.insert("manifest".into(), manifest.clone());
+    fields.insert(
+        "manifest_hash".into(),
+        Value::String(hash("execution", &raw)?),
+    );
+    fields.insert("inputs_hash".into(), Value::String(hash("file", inputs)?));
+    fields.insert("results_hash".into(), Value::String(hash("file", results)?));
+    Ok(Value::Object(fields))
+}
+
+/// Recompute the binding using independently supplied bytes and manifest.
+pub fn verify_execution_binding(
+    binding: &Value,
+    manifest: &Value,
+    inputs: &[u8],
+    results: &[u8],
+    artifact: &[u8],
+) -> R<()> {
+    let expected = artifact_identity(artifact)?;
+    if string(field(manifest, "artifact_hash")?)? != expected {
+        return Err("artifact mismatch".into());
+    }
+    let actual = bind_execution(manifest, inputs, results)?;
+    if crate::axc1::encode(&actual)? != crate::axc1::encode(binding)? {
+        return Err("execution binding mismatch".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn execution_binding_identity() {
+        let manifest = execution_manifest(BTreeMap::new()).unwrap();
+        let artifact = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let binding = bind_execution(&manifest, b"input", b"output").unwrap();
+        let verify = |m: &Value, i: &[u8], o: &[u8], a: &[u8]| {
+            verify_execution_binding(&binding, m, i, o, a)
+        };
+        assert!(verify(&manifest, b"input", b"output", &artifact).is_ok());
+        assert!(verify(&manifest, b"other", b"output", &artifact).is_err());
+        assert!(verify(&manifest, b"input", b"other", &artifact).is_err());
+        assert!(verify(&manifest, b"input", b"output", b"other").is_err());
+        let mut declared = BTreeMap::new();
+        declared.insert("note".into(), Value::String("changed".into()));
+        let changed = execution_manifest(declared).unwrap();
+        assert!(verify(&changed, b"input", b"output", &artifact).is_err());
+    }
 
     #[test]
     fn provenance_identity() {
