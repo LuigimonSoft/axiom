@@ -89,6 +89,10 @@ fn tesela_conformance() {
         );
     }
     let cert = fs::read(format!("{root}/crosscheck/cross-evidence.json")).unwrap();
+    let report = axiom::evidence::verify_cross(std::path::Path::new(&root), &cert).unwrap();
+    assert_eq!(report.items, 11);
+    assert_eq!(report.comparisons, 357236);
+    assert_eq!(report.divergences, 0);
     assert_eq!(
         certificate_id(&cert).unwrap(),
         "axc1-sha256:77593d3393649c71214121b64ec2a8d74e61f5430d9390d0417ebc01a63998e8"
