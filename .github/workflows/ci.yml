@@ -94,6 +94,21 @@ jobs:
           cargo test --release --locked
           cargo test --release --locked --test axc1 tesela_conformance -- --ignored --nocapture
 
+      - name: Dot external challenge (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=external-challenge-001
+          verifier="$fixture/contributions/dot/verify.py"
+          python3 "$verifier" "$fixture" results.jsonl
+          status=0
+          output=$(python3 "$verifier" "$fixture" tampered-results.jsonl 2>&1) || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 1
+          grep -q '^FAIL results_hash:' <<< "$output"
+          python3 "$fixture/contributions/dot/arithmetic.py" "$fixture"
+
       - name: Ensure tracked files remain unchanged
         working-directory: axiom
         run: git diff --exit-code HEAD --
