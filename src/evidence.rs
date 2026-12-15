@@ -305,6 +305,10 @@ pub fn observed_provenance(root: &Path) -> R<Value> {
 pub fn build_metadata() -> Value {
     Value::Object(BTreeMap::from([
         (
+            "source_inventory_sha256".into(),
+            Value::String(include_str!(concat!(env!("OUT_DIR"), "/build-inputs.txt")).into()),
+        ),
+        (
             "scope".into(),
             Value::String("build-script-observation".into()),
         ),
