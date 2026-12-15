@@ -93,6 +93,27 @@ fn tesela_conformance() {
     assert_eq!(report.items, 11);
     assert_eq!(report.comparisons, 357236);
     assert_eq!(report.divergences, 0);
+
+    // Re-signing a modified certificate must not bypass claim verification.
+    let mut forged = decode(&cert).unwrap();
+    if let Value::Object(ref mut fields) = forged {
+        if let Value::Array(items) = fields.get_mut("evidence").unwrap() {
+            if let Value::Object(item) = &mut items[0] {
+                if let Value::Object(claim) = item.get_mut("claim").unwrap() {
+                    claim.insert("compared".into(), Value::Int(1));
+                }
+            }
+        }
+    }
+    let raw = axiom::axc1::encode(&forged).unwrap();
+    let id = certificate_id(&raw).unwrap();
+    if let Value::Object(ref mut fields) = forged {
+        fields.insert("id".into(), Value::String(id));
+    }
+    let raw = axiom::axc1::encode(&forged).unwrap();
+    let error = axiom::evidence::verify_cross(std::path::Path::new(&root), &raw).unwrap_err();
+    assert_eq!(error, "claim mismatch: X1");
+
     assert_eq!(
         certificate_id(&cert).unwrap(),
         "axc1-sha256:77593d3393649c71214121b64ec2a8d74e61f5430d9390d0417ebc01a63998e8"
