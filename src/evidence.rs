@@ -145,6 +145,12 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
                 .get(role)
                 .ok_or_else(|| format!("unknown role: {role}"))
         };
+        let cases_role = string(field(item, "cases")?)?;
+        let left_role = string(field(item, "left")?)?;
+        let right_role = string(field(item, "right")?)?;
+        if cases_role == left_role || cases_role == right_role || left_role == right_role {
+            return Err("evidence roles must be distinct".into());
+        }
         let cases = get("cases")?;
         let left = get("left")?;
         let right = get("right")?;
@@ -152,7 +158,15 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
             return Err(format!("row coverage mismatch: {id}"));
         }
         let mut divergences = 0;
-        for key in cases.keys() {
+        for (key, case) in cases {
+            if let Value::Object(m) = case {
+                if m.len() != 4 {
+                    return Err("invalid case row".into());
+                }
+            }
+            string(field(case, "op")?)?;
+            string(field(case, "a")?)?;
+            string(field(case, "b")?)?;
             if outcome(&left[key])? != outcome(&right[key])? {
                 divergences += 1;
             }
