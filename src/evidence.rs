@@ -354,9 +354,55 @@ pub fn verify_execution_binding(
     Ok(())
 }
 
+/// Assemble an unsigned content-integrity certificate from supplied bytes.
+/// No execution, semantic correctness or build provenance is attested.
+pub fn produce_execution_certificate(
+    root: &Path,
+    paths: &[&str],
+    manifest: &Value,
+    inputs: &[u8],
+    results: &[u8],
+    artifact: &[u8],
+) -> R<Vec<u8>> {
+    let binding = bind_execution(manifest, inputs, results)?;
+    verify_execution_binding(&binding, manifest, inputs, results, artifact)?;
+    let inventory = source_inventory(root, paths)?;
+    let mut fields = BTreeMap::new();
+    fields.insert("enc".into(), Value::String("axc/1".into()));
+    fields.insert("enc_rev".into(), Value::String("1.2".into()));
+    fields.insert(
+        "kind".into(),
+        Value::String("execution-integrity-preview-1".into()),
+    );
+    fields.insert("binding".into(), binding);
+    fields.insert("source_files".into(), inventory);
+    fields.insert("approval".into(), Value::Null);
+    fields.insert("execution_attested".into(), Value::Bool(false));
+    finalize_certificate(Value::Object(fields))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn execution_certificate_identity() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest = execution_manifest(BTreeMap::new()).unwrap();
+        let artifact = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let produce = |paths: &[&str], artifact: &[u8]| {
+            produce_execution_certificate(root, paths, &manifest, b"input", b"output", artifact)
+        };
+        let raw = produce(&["Cargo.toml", "src/lib.rs"], &artifact).unwrap();
+        let reordered = produce(&["src/lib.rs", "Cargo.toml"], &artifact).unwrap();
+        assert_eq!(raw, reordered);
+        let cert = decode(&raw).unwrap();
+        let id = certificate_id(&raw).unwrap();
+        assert_eq!(string(field(&cert, "id").unwrap()).unwrap(), id);
+        assert!(matches!(field(&cert, "approval").unwrap(), Value::Null));
+        assert!(produce(&["Cargo.toml"], b"other").is_err());
+        assert!(produce(&[], &artifact).is_err());
+    }
 
     #[test]
     fn execution_binding_identity() {
