@@ -115,17 +115,26 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, pathlib, shutil, subprocess, tempfile
+          import hashlib, json, pathlib, shutil, subprocess, tempfile
           with tempfile.TemporaryDirectory() as tmp:
               root = pathlib.Path(tmp)
               for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
                   shutil.copyfile(name, root / name)
               shutil.copytree("src", root / "src")
               def build():
-                  subprocess.run(["cargo", "build", "--locked", "--target-dir", str(root / "target")], cwd=root, check=True)
-                  files = list(root.glob("target/debug/build/axiom-*/out/build-inputs.txt"))
-                  assert len(files) == 1, files
-                  return files[0].read_text()
+                  result = subprocess.run(
+                      ["cargo", "+1.85.1", "build", "--locked", "--target-dir", str(root / "target"), "--message-format=json"],
+                      cwd=root, check=True, stdout=subprocess.PIPE, text=True,
+                  )
+                  messages = [json.loads(line) for line in result.stdout.splitlines()]
+                  outputs = [
+                      pathlib.Path(message["out_dir"])
+                      for message in messages
+                      if message.get("reason") == "build-script-executed"
+                      and (pathlib.Path(message["out_dir"]) / "build-inputs.txt").is_file()
+                  ]
+                  assert len(outputs) == 1, outputs
+                  return (outputs[0] / "build-inputs.txt").read_text()
               def check(inventory):
                   for line in inventory.splitlines():
                       digest, name = line.split("  ", 1)
