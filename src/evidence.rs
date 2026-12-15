@@ -105,9 +105,7 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
         ("enc_spec", "docs/AXC1-SPEC.md"),
         ("enc_vectors", "spec/axc1-vectors.json"),
     ] {
-        if hash("file", &read(root, path)?).map_err(str::to_owned)?
-            != string(field(&cert, key)?)?
-        {
+        if hash("file", &read(root, path)?).map_err(str::to_owned)? != string(field(&cert, key)?)? {
             return Err(format!("obsolete: {key}"));
         }
     }
