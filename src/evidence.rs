@@ -268,9 +268,73 @@ pub fn execution_manifest(declared: BTreeMap<String, Value>) -> R<Value> {
     ])))
 }
 
+fn probe(root: &Path, program: &str, args: &[&str]) -> R<String> {
+    let output = std::process::Command::new(program)
+        .args(args)
+        .current_dir(root)
+        .output()
+        .map_err(|e| format!("{program}: {e}"))?;
+    if !output.status.success() {
+        return Err(format!("{program}: unsuccessful probe"));
+    }
+    String::from_utf8(output.stdout)
+        .map(|s| s.trim_end().to_owned())
+        .map_err(|e| e.to_string())
+}
+
+/// Observe the checkout and available tools, not the historical build.
+pub fn observed_provenance(root: &Path) -> R<Value> {
+    let commit = probe(root, "git", &["rev-parse", "--verify", "HEAD"])?;
+    let status = probe(
+        root,
+        "git",
+        &["status", "--porcelain=v1", "--untracked-files=all"],
+    )?;
+    let rustc = probe(root, "rustc", &["-Vv"])?;
+    let cargo = probe(root, "cargo", &["-V"])?;
+    Ok(Value::Object(BTreeMap::from([
+        ("cargo".into(), Value::String(cargo)),
+        ("commit".into(), Value::String(commit)),
+        ("dirty".into(), Value::Bool(!status.is_empty())),
+        ("rustc".into(), Value::String(rustc)),
+        ("scope".into(), Value::String("runtime-observation".into())),
+    ])))
+}
+
+/// Extend the execution manifest with explicitly scoped provenance.
+pub fn execution_manifest_with_provenance(
+    root: &Path,
+    declared: BTreeMap<String, Value>,
+) -> R<Value> {
+    let mut manifest = execution_manifest(declared)?;
+    if let Value::Object(ref mut fields) = manifest {
+        fields.insert("observed".into(), observed_provenance(root)?);
+        fields.insert("schema".into(), Value::String("execution-preview-2".into()));
+    }
+    Ok(manifest)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provenance_identity() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let manifest = execution_manifest_with_provenance(root, BTreeMap::new()).unwrap();
+        let observed = field(&manifest, "observed").unwrap();
+        let commit = string(field(observed, "commit").unwrap()).unwrap();
+        assert!(matches!(commit.len(), 40 | 64));
+        assert!(commit.bytes().all(|b| b.is_ascii_hexdigit()));
+        assert!(matches!(field(observed, "dirty").unwrap(), Value::Bool(_)));
+        assert!(string(field(observed, "rustc").unwrap())
+            .unwrap()
+            .starts_with("rustc "));
+        assert!(string(field(observed, "cargo").unwrap())
+            .unwrap()
+            .starts_with("cargo "));
+        assert!(probe(root, "git", &["not-an-axiom-command"]).is_err());
+    }
 
     #[test]
     fn execution_identity() {
