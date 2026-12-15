@@ -20,3 +20,31 @@ fn wire_errors() {
     assert_eq!(eval("mul", "-1", "-9223372036854775808"), Err("overflow"));
     assert_eq!(eval("bad", "x", "x"), Err("bad_op"));
 }
+
+#[test]
+fn semantic_identity() {
+    let source = include_str!("../examples/add.axm");
+    let a = parse(source).unwrap();
+    let b = parse(&source.replace("add a b", "add b a")).unwrap();
+    assert_ne!(a.structural_hash(), b.structural_hash());
+    assert_eq!(a.normalized_hash(), b.normalized_hash());
+    for op in ["mul", "sub", "div"] {
+        let left = parse(&source.replace("add a b", &format!("{op} a b"))).unwrap();
+        let right = parse(&source.replace("add a b", &format!("{op} b a"))).unwrap();
+        assert_ne!(left.structural_hash(), right.structural_hash());
+        assert_eq!(
+            left.normalized_hash() == right.normalized_hash(),
+            op == "mul"
+        );
+    }
+    let renamed = parse(&format!("unit renamed\n{}", source.split_once('\n').unwrap().1)).unwrap();
+    assert_ne!(a.structural_hash(), renamed.structural_hash());
+    assert_eq!(a.normalized_hash(), renamed.normalized_hash());
+    let roundtrip = parse(&a.print()).unwrap();
+    assert_eq!(a.canonical(), roundtrip.canonical());
+    assert_eq!(a.print(), roundtrip.print());
+    assert_eq!(
+        axiom::axc1::canonicalize(a.canonical().as_bytes()).unwrap(),
+        a.canonical().as_bytes()
+    );
+}
