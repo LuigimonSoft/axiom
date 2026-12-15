@@ -2,6 +2,30 @@ use sha2::{Digest, Sha256};
 use std::env;
 use std::process::Command;
 
+// Observe HEAD, including detached HEAD and linked worktrees.
+fn git_head() -> String {
+    let git = |args: &[&str]| {
+        Command::new("git")
+            .args(args)
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| String::from_utf8(output.stdout).ok())
+            .map(|value| value.trim().to_owned())
+    };
+    for name in ["HEAD", "packed-refs", "refs"] {
+        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", name]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    if let Some(reference) = git(&["symbolic-ref", "-q", "HEAD"]) {
+        if let Some(path) = git(&["rev-parse", "--path-format=absolute", "--git-path", &reference]) {
+            println!("cargo:rerun-if-changed={path}");
+        }
+    }
+    git(&["rev-parse", "--verify", "HEAD"]).unwrap_or_else(|| "unknown".into())
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=RUSTC");
@@ -14,6 +38,7 @@ fn main() {
     let version = String::from_utf8(output.stdout).expect("compiler version UTF-8");
     let out = std::path::PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out.join("build-rustc.txt"), version).expect("write compiler metadata");
+    println!("cargo:rustc-env=AXIOM_BUILD_GIT_HEAD={}", git_head());
     let mut inventory = String::new();
     for path in [
         "Cargo.lock",
