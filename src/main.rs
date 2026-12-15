@@ -21,10 +21,49 @@ fn certify(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+// Verify an existing bundle against explicitly supplied source and artifact bytes.
+fn verify(args: &[String]) -> Result<(), String> {
+    use axiom::axc1::{decode, Value};
+    use std::path::Path;
+    if args.len() < 6 {
+        return Err("Usage: axiom verify ROOT EVIDENCE_DIR ARTIFACT SOURCE [SOURCE ...]".into());
+    }
+    let root = Path::new(&args[2]);
+    let bundle = Path::new(&args[3]);
+    let artifact = std::fs::read(&args[4]).map_err(|e| e.to_string())?;
+    let paths: Vec<&str> = args[5..].iter().map(String::as_str).collect();
+    let read = |name: &str| std::fs::read(bundle.join(name)).map_err(|e| e.to_string());
+    let inputs = read("cases.jsonl")?;
+    let results = read("results.jsonl")?;
+    let raw = read("certificate.json")?;
+    let cert = decode(&raw)?;
+    let manifest = match &cert {
+        Value::Object(fields) => match fields.get("binding") {
+            Some(Value::Object(binding)) => binding.get("manifest"),
+            _ => None,
+        },
+        _ => None,
+    }
+    .ok_or("missing execution manifest")?;
+    axiom::evidence::verify_execution_certificate(
+        &raw, root, &paths, manifest, &inputs, &results, &artifact,
+    )?;
+    if axiom::evidence::execute_cases(&inputs)? != results {
+        return Err("arithmetic replay mismatch".into());
+    }
+    println!("integrity=checked replay=checked provenance=unattested");
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
-    if args.get(1).map(String::as_str) == Some("certify") {
-        return match certify(&args) {
+    if matches!(args.get(1).map(String::as_str), Some("certify" | "verify")) {
+        let result = if args[1] == "certify" {
+            certify(&args)
+        } else {
+            verify(&args)
+        };
+        return match result {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("{e}");
