@@ -37,7 +37,11 @@ fn semantic_identity() {
             op == "mul"
         );
     }
-    let renamed = parse(&format!("unit renamed\n{}", source.split_once('\n').unwrap().1)).unwrap();
+    let renamed = parse(&format!(
+        "unit renamed\n{}",
+        source.split_once('\n').unwrap().1
+    ))
+    .unwrap();
     assert_ne!(a.structural_hash(), renamed.structural_hash());
     assert_eq!(a.normalized_hash(), renamed.normalized_hash());
     let roundtrip = parse(&a.print()).unwrap();
