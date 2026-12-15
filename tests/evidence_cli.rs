@@ -70,6 +70,26 @@ fn evidence_cli_roundtrip_and_tampering() {
         },
         _ => panic!("certificate"),
     };
+    // Verify against a separate source snapshot without modifying the checkout.
+    let snapshot = temp.join("snapshot");
+    fs::create_dir(&snapshot).unwrap();
+    fs::copy(root.join("Cargo.toml"), snapshot.join("Cargo.toml")).unwrap();
+    let verify_snapshot = || {
+        Command::new(bin)
+            .arg("verify")
+            .arg(&snapshot)
+            .arg(&bundle)
+            .arg(bin)
+            .arg("Cargo.toml")
+            .output()
+            .unwrap()
+    };
+    assert!(verify_snapshot().status.success());
+    fs::write(snapshot.join("Cargo.toml"), b"modified source").unwrap();
+    let rejected = verify_snapshot();
+    assert_eq!(rejected.status.code(), Some(2));
+    assert_eq!(rejected.stderr, b"source inventory mismatch\n");
+
     let forged = b"{\"id\":1,\"ok\":\"6\"}\n";
     let artifact = fs::read(bin).unwrap();
     let raw = axiom::evidence::produce_execution_certificate(
@@ -86,4 +106,34 @@ fn evidence_cli_roundtrip_and_tampering() {
     let rejected = verify(Path::new(bin));
     assert_eq!(rejected.status.code(), Some(2));
     assert_eq!(rejected.stderr, b"arithmetic replay mismatch\n");
+    // Recompute hashes for an omitted result and ensure replay still rejects it.
+    let raw = axiom::evidence::produce_execution_certificate(
+        root,
+        &["Cargo.toml"],
+        manifest,
+        input,
+        b"",
+        &artifact,
+    )
+    .unwrap();
+    fs::write(bundle.join("results.jsonl"), b"").unwrap();
+    fs::write(bundle.join("certificate.json"), raw).unwrap();
+    let rejected = verify(Path::new(bin));
+    assert_eq!(rejected.status.code(), Some(2));
+    assert_eq!(rejected.stderr, b"arithmetic replay mismatch\n");
+
+    // Duplicate identifiers must fail before an output directory is created.
+    let duplicate = temp.join("duplicate");
+    fs::write(&cases, [input.as_slice(), input.as_slice()].concat()).unwrap();
+    let rejected = Command::new(bin)
+        .arg("certify")
+        .arg(root)
+        .arg(&cases)
+        .arg(&duplicate)
+        .arg("Cargo.toml")
+        .output()
+        .unwrap();
+    assert_eq!(rejected.status.code(), Some(2));
+    assert_eq!(rejected.stderr, b"duplicate row id\n");
+    assert!(!duplicate.exists());
 }
