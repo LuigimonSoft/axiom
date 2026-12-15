@@ -109,6 +109,38 @@ jobs:
           grep -q '^FAIL results_hash:' <<< "$output"
           python3 "$fixture/contributions/dot/arithmetic.py" "$fixture"
 
+      - name: Build inventory cache invalidation
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, pathlib, shutil, subprocess, tempfile
+          with tempfile.TemporaryDirectory() as tmp:
+              root = pathlib.Path(tmp)
+              for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                  shutil.copyfile(name, root / name)
+              shutil.copytree("src", root / "src")
+              def build():
+                  subprocess.run(["cargo", "build", "--locked", "--target-dir", str(root / "target")], cwd=root, check=True)
+                  files = list(root.glob("target/debug/build/axiom-*/out/build-inputs.txt"))
+                  assert len(files) == 1, files
+                  return files[0].read_text()
+              def check(inventory):
+                  for line in inventory.splitlines():
+                      digest, name = line.split("  ", 1)
+                      assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest, name
+              before = build()
+              check(before)
+              assert build() == before
+              source = root / "src/lib.rs"
+              with source.open("ab") as stream:
+                  stream.write(b"\n// cache invalidation probe\n")
+              after = build()
+              check(after)
+              assert before != after
+          PY
+
       - name: Ensure tracked files remain unchanged
         working-directory: axiom
         run: git diff --exit-code HEAD --
