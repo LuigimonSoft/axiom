@@ -157,7 +157,11 @@ fn adversarial_cross(root: &str, cert: &[u8]) {
         assert!(err.starts_with(expected), "{key}: {err}");
     }
     for (key, value, expected) in [
-        ("right", "tesela_on_tesela", "evidence roles must be distinct"),
+        (
+            "right",
+            "tesela_on_tesela",
+            "evidence roles must be distinct",
+        ),
         ("right", "unknown", "unknown role"),
         ("right", "axiom_linux_on_corpus", "row coverage mismatch"),
         ("result", "proved", "unsupported or duplicate evidence"),
