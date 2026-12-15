@@ -70,6 +70,13 @@ fn evidence_cli_roundtrip_and_tampering() {
         },
         _ => panic!("certificate"),
     };
+    // The CLI must actually emit the embedded build metadata.
+    let fields = match manifest {
+        axiom::axc1::Value::Object(fields) => fields,
+        _ => panic!("manifest"),
+    };
+    assert_eq!(fields["build"], axiom::evidence::build_metadata());
+    assert!(fields.contains_key("observed"));
     // Verify against a separate source snapshot without modifying the checkout.
     let snapshot = temp.join("snapshot");
     fs::create_dir(&snapshot).unwrap();
