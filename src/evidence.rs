@@ -421,9 +421,82 @@ pub fn verify_execution_certificate(
     )
 }
 
+/// Evaluate JSONL arithmetic cases using the actual AXIOM core.
+/// Output is canonical JSONL, ordered by numeric case identifier.
+pub fn execute_cases(inputs: &[u8]) -> R<Vec<u8>> {
+    let cases = rows(inputs)?;
+    if cases.is_empty() {
+        return Err("empty execution corpus".into());
+    }
+    let mut output = Vec::new();
+    for (id, case) in cases {
+        if let Value::Object(fields) = &case {
+            for (key, value) in fields {
+                match key.as_str() {
+                    "id" => {
+                        number(value)?;
+                    }
+                    "op" | "a" | "b" | "s" => {
+                        string(value)?;
+                    }
+                    _ => return Err("invalid case field".into()),
+                }
+            }
+        }
+        let op = string(field(&case, "op")?)?;
+        let a = string(field(&case, "a")?)?;
+        let b = match &case {
+            Value::Object(fields) => fields.get("b").map(string).transpose()?.unwrap_or(""),
+            _ => return Err("expected case object".into()),
+        };
+        let (key, value) = match crate::wire::eval(op, a, b) {
+            Ok(value) => ("ok", value.to_string()),
+            Err(error) => ("err", error.to_owned()),
+        };
+        let row = Value::Object(BTreeMap::from([
+            ("id".into(), Value::Int(id as i64)),
+            (key.into(), Value::String(value)),
+        ]));
+        output.extend(crate::axc1::encode(&row)?);
+        output.push(b'\n');
+    }
+    Ok(output)
+}
+
+/// Execute the corpus and bind the generated results to the current executable.
+pub fn execute_and_certify(root: &Path, paths: &[&str], inputs: &[u8]) -> R<(Vec<u8>, Vec<u8>)> {
+    let manifest = execution_manifest_with_provenance(root, BTreeMap::new())?;
+    let artifact = std::fs::read(std::env::current_exe().map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let results = execute_cases(inputs)?;
+    let cert = produce_execution_certificate(root, paths, &manifest, inputs, &results, &artifact)?;
+    Ok((results, cert))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn actual_execution_certificate() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let paths = ["Cargo.toml", "src/lib.rs"];
+        let inputs = b"{\"id\":2,\"op\":\"div\",\"a\":\"1\",\"b\":\"0\"}\n{\"id\":1,\"op\":\"add\",\"a\":\"2\",\"b\":\"3\"}\n";
+        let (results, raw) = execute_and_certify(root, &paths, inputs).unwrap();
+        assert_eq!(
+            results,
+            b"{\"id\":1,\"ok\":\"5\"}\n{\"err\":\"div_zero\",\"id\":2}\n"
+        );
+        let cert = decode(&raw).unwrap();
+        let manifest = field(field(&cert, "binding").unwrap(), "manifest").unwrap();
+        let artifact = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        assert!(verify_execution_certificate(
+            &raw, root, &paths, manifest, inputs, &results, &artifact,
+        )
+        .is_ok());
+        assert!(execute_cases(b"").is_err());
+        assert!(execute_cases(b"{}").is_err());
+    }
 
     #[test]
     fn execution_certificate_verification() {
