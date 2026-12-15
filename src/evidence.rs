@@ -248,9 +248,51 @@ pub fn verify_source_inventory(root: &Path, inventory: &Value) -> R<()> {
     Ok(())
 }
 
+/// Record target constants and the current executable's on-disk bytes.
+/// Operator declarations are not independently authenticated.
+pub fn execution_manifest(declared: BTreeMap<String, Value>) -> R<Value> {
+    let executable = std::env::current_exe().map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(executable).map_err(|e| e.to_string())?;
+    let target = Value::Object(BTreeMap::from([
+        ("arch".into(), Value::String(std::env::consts::ARCH.into())),
+        ("os".into(), Value::String(std::env::consts::OS.into())),
+    ]));
+    Ok(Value::Object(BTreeMap::from([
+        (
+            "artifact_hash".into(),
+            Value::String(artifact_identity(&bytes)?),
+        ),
+        ("declared".into(), Value::Object(declared)),
+        ("schema".into(), Value::String("execution-preview-1".into())),
+        ("target".into(), target),
+    ])))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn execution_identity() {
+        let manifest = execution_manifest(BTreeMap::new()).unwrap();
+        let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let expected = artifact_identity(&bytes).unwrap();
+        assert_eq!(
+            string(field(&manifest, "artifact_hash").unwrap()).unwrap(),
+            expected
+        );
+        let target = field(&manifest, "target").unwrap();
+        assert_eq!(
+            string(field(target, "arch").unwrap()).unwrap(),
+            std::env::consts::ARCH
+        );
+        assert_eq!(
+            string(field(target, "os").unwrap()).unwrap(),
+            std::env::consts::OS
+        );
+        let raw = crate::axc1::encode(&manifest).unwrap();
+        assert_eq!(crate::axc1::canonicalize(&raw).unwrap(), raw);
+    }
 
     #[test]
     fn inventory_identity() {
