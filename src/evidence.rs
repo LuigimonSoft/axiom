@@ -213,9 +213,63 @@ pub fn finalize_certificate(mut value: Value) -> R<Vec<u8>> {
     crate::axc1::encode(&value).map_err(str::to_owned)
 }
 
+/// Inventory explicitly selected source files, ordered by relative path.
+/// This does not establish completeness of the selected source set.
+pub fn source_inventory(root: &Path, paths: &[&str]) -> R<Value> {
+    let mut entries = BTreeMap::new();
+    for &path in paths {
+        if entries.contains_key(path) {
+            return Err("duplicate source path".into());
+        }
+        let bytes = read(root, path)?;
+        let digest = hash("file", &bytes).map_err(str::to_owned)?;
+        let entry = Value::Object(BTreeMap::from([
+            ("hash".into(), Value::String(digest)),
+            ("path".into(), Value::String(path.into())),
+        ]));
+        entries.insert(path, entry);
+    }
+    if entries.is_empty() {
+        return Err("empty source inventory".into());
+    }
+    Ok(Value::Array(entries.into_values().collect()))
+}
+
+/// Compare a recorded inventory with the current bytes of its listed files.
+pub fn verify_source_inventory(root: &Path, inventory: &Value) -> R<()> {
+    let paths = array(inventory)?
+        .iter()
+        .map(|entry| string(field(entry, "path")?))
+        .collect::<R<Vec<_>>>()?;
+    let actual = source_inventory(root, &paths)?;
+    if crate::axc1::encode(&actual)? != crate::axc1::encode(inventory)? {
+        return Err("source inventory mismatch".into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inventory_identity() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let a = source_inventory(root, &["Cargo.toml", "src/lib.rs"]).unwrap();
+        let b = source_inventory(root, &["src/lib.rs", "Cargo.toml"]).unwrap();
+        assert_eq!(crate::axc1::encode(&a), crate::axc1::encode(&b));
+        assert!(verify_source_inventory(root, &a).is_ok());
+        assert!(source_inventory(root, &["Cargo.toml", "Cargo.toml"]).is_err());
+        assert!(source_inventory(root, &["../Cargo.toml"]).is_err());
+        assert!(source_inventory(root, &[]).is_err());
+        let mut forged = a;
+        if let Value::Array(entries) = &mut forged {
+            if let Value::Object(entry) = &mut entries[0] {
+                entry.insert("hash".into(), Value::String("false".into()));
+            }
+        }
+        assert!(verify_source_inventory(root, &forged).is_err());
+    }
 
     #[test]
     fn producer_identity() {
