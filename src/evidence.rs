@@ -1,0 +1,171 @@
+//! Experimental differential evidence verifier. No provenance attestation.
+use crate::axc1::{certificate_id, decode, hash, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Component, Path};
+
+type R<T> = Result<T, String>;
+
+fn field<'a>(v: &'a Value, k: &str) -> R<&'a Value> {
+    match v {
+        Value::Object(m) => m.get(k).ok_or_else(|| format!("missing {k}")),
+        _ => Err("expected object".into()),
+    }
+}
+
+fn string(v: &Value) -> R<&str> {
+    match v {
+        Value::String(s) => Ok(s),
+        _ => Err("expected string".into()),
+    }
+}
+
+fn array(v: &Value) -> R<&[Value]> {
+    match v {
+        Value::Array(a) => Ok(a),
+        _ => Err("expected array".into()),
+    }
+}
+
+fn number(v: &Value) -> R<usize> {
+    match v {
+        Value::Int(n) => usize::try_from(*n).map_err(|_| "invalid count".into()),
+        _ => Err("expected integer".into()),
+    }
+}
+
+fn read(root: &Path, name: &str) -> R<Vec<u8>> {
+    let p = Path::new(name);
+    if name.is_empty() || !p.components().all(|c| matches!(c, Component::Normal(_))) {
+        return Err("unsafe path".into());
+    }
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let path = root.join(p).canonicalize().map_err(|e| e.to_string())?;
+    if !path.starts_with(&root) {
+        return Err("path escapes root".into());
+    }
+    std::fs::read(path).map_err(|e| e.to_string())
+}
+
+fn rows(bytes: &[u8]) -> R<BTreeMap<usize, Value>> {
+    let text = std::str::from_utf8(bytes).map_err(|e| e.to_string())?;
+    let mut rows = BTreeMap::new();
+    for line in text.lines() {
+        let row = decode(line.as_bytes()).map_err(str::to_owned)?;
+        let id = number(field(&row, "id")?)?;
+        if rows.insert(id, row).is_some() {
+            return Err("duplicate row id".into());
+        }
+    }
+    Ok(rows)
+}
+
+fn outcome(row: &Value) -> R<(&str, &str)> {
+    if let Value::Object(m) = row {
+        if m.len() == 2 {
+            if let Some(v) = m.get("ok") {
+                let s = string(v)?;
+                crate::wire::literal(s).map_err(str::to_owned)?;
+                return Ok(("ok", s));
+            }
+            if let Some(v) = m.get("err") {
+                let s = string(v)?;
+                if matches!(s, "overflow" | "div_zero" | "bad_literal" | "out_of_range" | "bad_op") {
+                    return Ok(("err", s));
+                }
+            }
+        }
+    }
+    Err("invalid result row".into())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Report {
+    pub items: usize,
+    pub comparisons: usize,
+    pub divergences: usize,
+}
+
+pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
+    let cert = decode(raw).map_err(str::to_owned)?;
+    if string(field(&cert, "enc")?)? != "axc/1"
+        || string(field(&cert, "enc_rev")?)? != "1.2"
+        || string(field(&cert, "hash_alg")?)? != "sha256"
+        || string(field(&cert, "kind")?)? != "evidence-bundle"
+        || string(field(field(&cert, "subject")?, "kind")?)? != "cross-check"
+    {
+        return Err("unsupported certificate".into());
+    }
+    if certificate_id(raw).map_err(str::to_owned)? != string(field(&cert, "id")?)? {
+        return Err("certificate id mismatch".into());
+    }
+    for (key, path) in [
+        ("enc_spec", "docs/AXC1-SPEC.md"),
+        ("enc_vectors", "spec/axc1-vectors.json"),
+    ] {
+        if hash("file", &read(root, path)?).map_err(str::to_owned)?
+            != string(field(&cert, key)?)?
+        {
+            return Err(format!("obsolete: {key}"));
+        }
+    }
+    let mut inputs = BTreeMap::new();
+    for input in array(field(&cert, "inputs")?)? {
+        let role = string(field(input, "role")?)?;
+        let bytes = read(root, string(field(input, "path")?)?)?;
+        if hash("file", &bytes).map_err(str::to_owned)? != string(field(input, "hash")?)? {
+            return Err(format!("input hash mismatch: {role}"));
+        }
+        let data = rows(&bytes)?;
+        if data.len() != number(field(input, "count")?)? {
+            return Err(format!("input count mismatch: {role}"));
+        }
+        if inputs.insert(role, data).is_some() {
+            return Err("duplicate input role".into());
+        }
+    }
+    let mut report = Report {
+        items: 0,
+        comparisons: 0,
+        divergences: 0,
+    };
+    let mut ids = BTreeSet::new();
+    for item in array(field(&cert, "evidence")?)? {
+        let id = string(field(item, "id")?)?;
+        if !ids.insert(id)
+            || string(field(item, "method")?)? != "differential"
+            || string(field(item, "level")?)? != "host-impl"
+            || string(field(item, "result")?)? != "checked"
+        {
+            return Err("unsupported or duplicate evidence".into());
+        }
+        let get = |key| {
+            let role = string(field(item, key)?)?;
+            inputs.get(role).ok_or_else(|| format!("unknown role: {role}"))
+        };
+        let cases = get("cases")?;
+        let left = get("left")?;
+        let right = get("right")?;
+        if cases.is_empty() || cases.keys().ne(left.keys()) || cases.keys().ne(right.keys()) {
+            return Err(format!("row coverage mismatch: {id}"));
+        }
+        let mut divergences = 0;
+        for key in cases.keys() {
+            if outcome(&left[key])? != outcome(&right[key])? {
+                divergences += 1;
+            }
+        }
+        let claim = field(item, "claim")?;
+        if number(field(claim, "compared")?)? != cases.len()
+            || number(field(claim, "divergences")?)? != divergences
+        {
+            return Err(format!("claim mismatch: {id}"));
+        }
+        report.items += 1;
+        report.comparisons += cases.len();
+        report.divergences += divergences;
+    }
+    if report.items == 0 {
+        return Err("empty evidence".into());
+    }
+    Ok(report)
+}
