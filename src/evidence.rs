@@ -381,9 +381,91 @@ pub fn produce_execution_certificate(
     finalize_certificate(Value::Object(fields))
 }
 
+/// Verify against externally supplied expectations, not certificate declarations.
+/// Success means content integrity only; it is not execution attestation.
+pub fn verify_execution_certificate(
+    raw: &[u8],
+    root: &Path,
+    paths: &[&str],
+    manifest: &Value,
+    inputs: &[u8],
+    results: &[u8],
+    artifact: &[u8],
+) -> R<()> {
+    let cert = decode(raw)?;
+    if crate::axc1::encode(&cert)? != raw {
+        return Err("noncanonical certificate".into());
+    }
+    if string(field(&cert, "id")?)? != certificate_id(raw)? {
+        return Err("certificate id mismatch".into());
+    }
+    if !matches!(&cert, Value::Object(fields) if fields.len() == 8)
+        || string(field(&cert, "enc")?)? != "axc/1"
+        || string(field(&cert, "enc_rev")?)? != "1.2"
+        || string(field(&cert, "kind")?)? != "execution-integrity-preview-1"
+        || !matches!(field(&cert, "approval")?, Value::Null)
+        || !matches!(field(&cert, "execution_attested")?, Value::Bool(false))
+    {
+        return Err("unsupported certificate claims".into());
+    }
+    let inventory = source_inventory(root, paths)?;
+    if crate::axc1::encode(&inventory)? != crate::axc1::encode(field(&cert, "source_files")?)? {
+        return Err("source inventory mismatch".into());
+    }
+    verify_execution_binding(
+        field(&cert, "binding")?,
+        manifest,
+        inputs,
+        results,
+        artifact,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn execution_certificate_verification() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let paths = ["Cargo.toml", "src/lib.rs"];
+        let manifest = execution_manifest(BTreeMap::new()).unwrap();
+        let artifact = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let raw = produce_execution_certificate(
+            root, &paths, &manifest, b"input", b"output", &artifact,
+        )
+        .unwrap();
+        let verify = |raw: &[u8]| {
+            verify_execution_certificate(
+                raw, root, &paths, &manifest, b"input", b"output", &artifact,
+            )
+        };
+        assert!(verify(&raw).is_ok());
+        let mut noncanonical = raw.clone();
+        noncanonical.push(b'\n');
+        assert!(verify(&noncanonical).is_err());
+        for (key, value) in [
+            ("execution_attested", Value::Bool(true)),
+            ("approval", Value::Bool(true)),
+            ("enc_rev", Value::String("1.3".into())),
+            (
+                "source_files",
+                source_inventory(root, &["Cargo.toml"]).unwrap(),
+            ),
+            (
+                "binding",
+                bind_execution(&manifest, b"forged", b"output").unwrap(),
+            ),
+            ("unexpected", Value::Null),
+        ] {
+            let mut cert = decode(&raw).unwrap();
+            if let Value::Object(ref mut fields) = cert {
+                fields.insert(key.into(), value);
+            }
+            let forged = finalize_certificate(cert).unwrap();
+            assert!(verify(&forged).is_err(), "accepted forged {key}");
+        }
+    }
 
     #[test]
     fn execution_certificate_identity() {
