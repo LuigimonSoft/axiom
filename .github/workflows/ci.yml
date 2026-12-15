@@ -121,7 +121,7 @@ jobs:
               for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
                   shutil.copyfile(name, root / name)
               shutil.copytree("src", root / "src")
-              def build():
+              def build(expected_head="unknown"):
                   result = subprocess.run(
                       ["cargo", "+1.85.1", "build", "--locked", "--target-dir", str(root / "target"), "--message-format=json"],
                       cwd=root, check=True, stdout=subprocess.PIPE, text=True,
@@ -134,6 +134,12 @@ jobs:
                       and (pathlib.Path(message["out_dir"]) / "build-inputs.txt").is_file()
                   ]
                   assert len(outputs) == 1, outputs
+                  metadata = next(
+                      message for message in messages
+                      if message.get("reason") == "build-script-executed"
+                      and pathlib.Path(message["out_dir"]) == outputs[0]
+                  )
+                  assert ["AXIOM_BUILD_GIT_HEAD", expected_head] in metadata["env"], metadata
                   return (outputs[0] / "build-inputs.txt").read_text()
               def check(inventory):
                   for line in inventory.splitlines():
@@ -148,6 +154,23 @@ jobs:
               after = build()
               check(after)
               assert before != after
+              def git(*args):
+                  return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+              git("init")
+              git("config", "user.name", "CI")
+              git("config", "user.email", "ci@example.invalid")
+              git("add", "Cargo.toml", "Cargo.lock", "build.rs", "src")
+              git("commit", "-m", "initial")
+              first = git("rev-parse", "HEAD")
+              # Start a fresh target after introducing Git metadata.
+              shutil.rmtree(root / "target")
+              assert build(first) == after
+              git("commit", "--allow-empty", "-m", "identity only")
+              second = git("rev-parse", "HEAD")
+              assert first != second
+              assert build(second) == after
+              git("checkout", "--detach", first)
+              assert build(first) == after
           PY
 
       - name: Ensure tracked files remain unchanged
