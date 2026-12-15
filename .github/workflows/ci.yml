@@ -121,10 +121,11 @@ jobs:
               for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
                   shutil.copyfile(name, root / name)
               shutil.copytree("src", root / "src")
-              def build(expected_head="unknown"):
+              def build(expected_head="unknown", checkout=None):
+                  checkout = root if checkout is None else checkout
                   result = subprocess.run(
-                      ["cargo", "+1.85.1", "build", "--locked", "--target-dir", str(root / "target"), "--message-format=json"],
-                      cwd=root, check=True, stdout=subprocess.PIPE, text=True,
+                      ["cargo", "+1.85.1", "build", "--locked", "--target-dir", str(checkout / "target"), "--message-format=json"],
+                      cwd=checkout, check=True, stdout=subprocess.PIPE, text=True,
                   )
                   messages = [json.loads(line) for line in result.stdout.splitlines()]
                   outputs = [
@@ -171,6 +172,20 @@ jobs:
               assert build(second) == after
               git("checkout", "--detach", first)
               assert build(first) == after
+              # Exercise packed refs and a linked worktree with its own cache.
+              git("branch", "cache-probe", first)
+              git("pack-refs", "--all", "--prune")
+              worktree = root / "linked"
+              git("worktree", "add", str(worktree), "cache-probe")
+              assert build(first, worktree) == after
+              git("-C", str(worktree), "commit", "--allow-empty", "-m", "linked identity")
+              third = git("-C", str(worktree), "rev-parse", "HEAD")
+              assert third != first
+              assert build(third, worktree) == after
+              git("pack-refs", "--all", "--prune")
+              assert build(third, worktree) == after
+              git("-C", str(worktree), "reset", "--hard", first)
+              assert build(first, worktree) == after
           PY
 
       - name: Ensure tracked files remain unchanged
