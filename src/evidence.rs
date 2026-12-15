@@ -193,3 +193,39 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
     }
     Ok(report)
 }
+
+/// Canonical identity of exact artifact bytes, not an execution attestation.
+pub fn artifact_identity(bytes: &[u8]) -> R<String> {
+    hash("host-impl", bytes).map_err(str::to_owned)
+}
+
+/// Finalize an unsigned certificate by computing its content identity.
+pub fn finalize_certificate(mut value: Value) -> R<Vec<u8>> {
+    let Value::Object(ref mut fields) = value else {
+        return Err("expected certificate object".into());
+    };
+    fields.remove("id");
+    let raw = crate::axc1::encode(&value).map_err(str::to_owned)?;
+    let id = certificate_id(&raw).map_err(str::to_owned)?;
+    if let Value::Object(ref mut fields) = value {
+        fields.insert("id".into(), Value::String(id));
+    }
+    crate::axc1::encode(&value).map_err(str::to_owned)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn producer_identity() {
+        let value = decode(br#"{"kind":"experimental","id":"stale"}"#).unwrap();
+        let raw = finalize_certificate(value).unwrap();
+        let parsed = decode(&raw).unwrap();
+        let id = certificate_id(&raw).unwrap();
+        assert_eq!(string(field(&parsed, "id").unwrap()).unwrap(), id);
+        assert_eq!(finalize_certificate(parsed).unwrap(), raw);
+        assert_ne!(artifact_identity(b"a"), artifact_identity(b"b"));
+        assert!(finalize_certificate(Value::Null).is_err());
+    }
+}
