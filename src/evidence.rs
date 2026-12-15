@@ -160,13 +160,20 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
         let mut divergences = 0;
         for (key, case) in cases {
             if let Value::Object(m) = case {
-                if m.len() != 4 {
-                    return Err("invalid case row".into());
+                for (name, value) in m {
+                    match name.as_str() {
+                        "id" => {
+                            number(value)?;
+                        }
+                        "op" | "a" | "b" | "s" => {
+                            string(value)?;
+                        }
+                        _ => return Err("invalid case field".into()),
+                    }
                 }
             }
             string(field(case, "op")?)?;
             string(field(case, "a")?)?;
-            string(field(case, "b")?)?;
             if outcome(&left[key])? != outcome(&right[key])? {
                 divergences += 1;
             }
