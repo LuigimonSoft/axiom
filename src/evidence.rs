@@ -69,7 +69,10 @@ fn outcome(row: &Value) -> R<(&str, &str)> {
             }
             if let Some(v) = m.get("err") {
                 let s = string(v)?;
-                if matches!(s, "overflow" | "div_zero" | "bad_literal" | "out_of_range" | "bad_op") {
+                if matches!(
+                    s,
+                    "overflow" | "div_zero" | "bad_literal" | "out_of_range" | "bad_op"
+                ) {
                     return Ok(("err", s));
                 }
             }
@@ -140,7 +143,9 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
         }
         let get = |key| {
             let role = string(field(item, key)?)?;
-            inputs.get(role).ok_or_else(|| format!("unknown role: {role}"))
+            inputs
+                .get(role)
+                .ok_or_else(|| format!("unknown role: {role}"))
         };
         let cases = get("cases")?;
         let left = get("left")?;
