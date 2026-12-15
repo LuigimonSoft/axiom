@@ -301,6 +301,38 @@ pub fn observed_provenance(root: &Path) -> R<Value> {
     ])))
 }
 
+/// Metadata embedded by Cargo at build time, not authenticated provenance.
+pub fn build_metadata() -> Value {
+    Value::Object(BTreeMap::from([
+        (
+            "scope".into(),
+            Value::String("build-script-observation".into()),
+        ),
+        (
+            "rustc".into(),
+            Value::String(
+                include_str!(concat!(env!("OUT_DIR"), "/build-rustc.txt"))
+                    .trim_end()
+                    .into(),
+            ),
+        ),
+        (
+            "target".into(),
+            Value::String(env!("AXIOM_BUILD_TARGET").into()),
+        ),
+        ("host".into(), Value::String(env!("AXIOM_BUILD_HOST").into())),
+        (
+            "profile".into(),
+            Value::String(env!("AXIOM_BUILD_PROFILE").into()),
+        ),
+        (
+            "opt_level".into(),
+            Value::String(env!("AXIOM_BUILD_OPT_LEVEL").into()),
+        ),
+        ("debug".into(), Value::String(env!("AXIOM_BUILD_DEBUG").into())),
+    ]))
+}
+
 /// Extend the execution manifest with explicitly scoped provenance.
 pub fn execution_manifest_with_provenance(
     root: &Path,
@@ -309,6 +341,7 @@ pub fn execution_manifest_with_provenance(
     let mut manifest = execution_manifest(declared)?;
     if let Value::Object(ref mut fields) = manifest {
         fields.insert("observed".into(), observed_provenance(root)?);
+        fields.insert("build".into(), build_metadata());
         fields.insert("schema".into(), Value::String("execution-preview-2".into()));
     }
     Ok(manifest)
@@ -580,6 +613,12 @@ mod tests {
     fn provenance_identity() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"));
         let manifest = execution_manifest_with_provenance(root, BTreeMap::new()).unwrap();
+        let build = field(&manifest, "build").unwrap();
+        assert_eq!(build, &build_metadata());
+        assert_eq!(
+            string(field(build, "target").unwrap()).unwrap(),
+            env!("AXIOM_BUILD_TARGET")
+        );
         let observed = field(&manifest, "observed").unwrap();
         let commit = string(field(observed, "commit").unwrap()).unwrap();
         assert!(matches!(commit.len(), 40 | 64));
