@@ -431,10 +431,9 @@ mod tests {
         let paths = ["Cargo.toml", "src/lib.rs"];
         let manifest = execution_manifest(BTreeMap::new()).unwrap();
         let artifact = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-        let raw = produce_execution_certificate(
-            root, &paths, &manifest, b"input", b"output", &artifact,
-        )
-        .unwrap();
+        let raw =
+            produce_execution_certificate(root, &paths, &manifest, b"input", b"output", &artifact)
+                .unwrap();
         let verify = |raw: &[u8]| {
             verify_execution_certificate(
                 raw, root, &paths, &manifest, b"input", b"output", &artifact,
