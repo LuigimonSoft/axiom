@@ -320,7 +320,10 @@ pub fn build_metadata() -> Value {
             "target".into(),
             Value::String(env!("AXIOM_BUILD_TARGET").into()),
         ),
-        ("host".into(), Value::String(env!("AXIOM_BUILD_HOST").into())),
+        (
+            "host".into(),
+            Value::String(env!("AXIOM_BUILD_HOST").into()),
+        ),
         (
             "profile".into(),
             Value::String(env!("AXIOM_BUILD_PROFILE").into()),
@@ -329,7 +332,10 @@ pub fn build_metadata() -> Value {
             "opt_level".into(),
             Value::String(env!("AXIOM_BUILD_OPT_LEVEL").into()),
         ),
-        ("debug".into(), Value::String(env!("AXIOM_BUILD_DEBUG").into())),
+        (
+            "debug".into(),
+            Value::String(env!("AXIOM_BUILD_DEBUG").into()),
+        ),
     ]))
 }
 
