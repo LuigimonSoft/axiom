@@ -3,8 +3,35 @@
 use axiom::{evaluate, Operation};
 use std::process::ExitCode;
 
+// Create a new output directory so existing evidence is never overwritten.
+fn certify(args: &[String]) -> Result<(), String> {
+    use std::path::Path;
+    if args.len() < 6 {
+        return Err("Usage: axiom certify ROOT CASES NEW_OUTPUT_DIR SOURCE [SOURCE ...]".into());
+    }
+    let root = Path::new(&args[2]);
+    let inputs = std::fs::read(&args[3]).map_err(|e| e.to_string())?;
+    let output = Path::new(&args[4]);
+    let paths: Vec<&str> = args[5..].iter().map(String::as_str).collect();
+    let (results, certificate) = axiom::evidence::execute_and_certify(root, &paths, &inputs)?;
+    std::fs::create_dir(output).map_err(|e| e.to_string())?;
+    std::fs::write(output.join("cases.jsonl"), inputs).map_err(|e| e.to_string())?;
+    std::fs::write(output.join("results.jsonl"), results).map_err(|e| e.to_string())?;
+    std::fs::write(output.join("certificate.json"), certificate).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("certify") {
+        return match certify(&args) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::from(2)
+            }
+        };
+    }
     if args.get(1).map(String::as_str) == Some("wire") && args.len() == 2 {
         return match axiom::wire::batch() {
             Ok(()) => ExitCode::SUCCESS,
