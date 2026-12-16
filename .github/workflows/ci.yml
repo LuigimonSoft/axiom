@@ -213,6 +213,10 @@ jobs:
               assert build(first, worktree) == after
           PY
 
+      - name: Independent dependency archive verification
+        working-directory: axiom
+        run: python3 scripts/verify_dependency_archives.py
+
       - name: Ensure tracked files remain unchanged
         working-directory: axiom
         run: git diff --exit-code HEAD --
