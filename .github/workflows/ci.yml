@@ -211,19 +211,48 @@ jobs:
           before = snapshot()
           with tempfile.TemporaryDirectory() as tmp:
               work = pathlib.Path(tmp)
+              # Preserve the frozen corpus and append independently specified AXIOM cases.
+              extra = [
+                  ("unknown", "2", "3", "bad_op"),
+                  ("", "2", "3", "bad_op"),
+                  ("ADD", "2", "3", "bad_op"),
+                  ("unknown", "+1", "3", "bad_op"),
+                  ("unknown", "2", "9223372036854775808", "bad_op"),
+                  ("parse", "9223372036854775808", "", "out_of_range"),
+                  ("parse", "-9223372036854775809", "", "out_of_range"),
+              ]
+              combined_cases = work / "cases.jsonl"
+              combined_expected = work / "expected.jsonl"
+              def append_rows(source, destination, rows):
+                  raw = source.read_bytes()
+                  if not raw.endswith(b"\n"):
+                      raise RuntimeError("frozen corpus missing newline")
+                  destination.write_bytes(raw + b"".join(
+                      (json.dumps(row, separators=(",", ":")) + "\n").encode()
+                      for row in rows))
+              ids = {json.loads(line)["id"] for line in cases.read_bytes().splitlines()}
+              if len(ids) != 156:
+                  raise RuntimeError("frozen corpus coverage mismatch")
+              first = max(ids) + 1
+              append_rows(cases, combined_cases, [
+                  {"id": first + i, "op": op, "a": a, "b": b}
+                  for i, (op, a, b, err) in enumerate(extra)])
+              append_rows(expected, combined_expected, [
+                  {"id": first + i, "err": err}
+                  for i, (op, a, b, err) in enumerate(extra)])
               def compare(binary, name):
                   result = subprocess.run(
-                      ["python3", str(root / "interoperability/compare.py"), str(cases),
-                       str(expected), "--binary", str(binary), "--output", str(work / (name + ".jsonl"))],
+                      ["python3", str(root / "interoperability/compare.py"), str(combined_cases),
+                       str(combined_expected), "--binary", str(binary), "--output", str(work / (name + ".jsonl"))],
                       capture_output=True, text=True, timeout=120)
                   report = json.loads(result.stdout)
-                  if report["cases"] != 156:
+                  if report["cases"] != 163:
                       raise RuntimeError("mutation corpus coverage mismatch")
                   return result, report
               baseline, report = compare(root / "target/release/axiom", "baseline")
               if baseline.returncode != 0 or report["divergences"] != 0:
                   raise RuntimeError("mutation baseline failed")
-              print("PASS mutation baseline: 156 cases, zero divergences", flush=True)
+              print("PASS mutation baseline: 163 cases (156 frozen + 7 AXIOM), zero divergences", flush=True)
               for name, path, old, new in mutants:
                   checkout = work / name
                   checkout.mkdir()
