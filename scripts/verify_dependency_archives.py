@@ -1,6 +1,7 @@
 """Verify registry archive bytes against the locked SHA-256 identities."""
 import hashlib
 import json
+import shutil
 import tarfile
 from pathlib import PurePosixPath
 import os
@@ -59,6 +60,107 @@ def axc_hash(domain, data):
     return "axc1-sha256:" + hashlib.sha256(
         prefix + len(data).to_bytes(8, "big") + data
     ).hexdigest()
+
+
+def verify_package(package, expected_id, trusted_executable):
+    manifest_path = package / "package-manifest.json"
+    raw = manifest_path.read_bytes()
+    manifest = json.loads(raw)
+    if canonical(manifest) != raw or axc_hash("file", raw) != expected_id:
+        raise ValueError("package manifest identity mismatch")
+    if manifest["schema"] != "axiom-evidence-package-preview-1":
+        raise ValueError("unsupported package schema")
+    sources = manifest["sources"]
+    if len(sources) != len(set(sources)):
+        raise ValueError("duplicate source path")
+    required = {"bin/axiom", "evidence/certificate.json", "evidence/cases.jsonl",
+                "evidence/results.jsonl", "evidence/cargo-report.json"}
+    required.update("sources/" + name for name in sources)
+    if set(manifest["files"]) != required:
+        raise ValueError("package inventory mismatch")
+    actual = set()
+    for path in package.rglob("*"):
+        if path.is_symlink():
+            raise ValueError("package symlink")
+        if path.is_file():
+            actual.add(path.relative_to(package).as_posix())
+        elif not path.is_dir():
+            raise ValueError("unsupported package entry")
+    if actual != required | {"package-manifest.json"}:
+        raise ValueError("package file set mismatch")
+    for name, digest in manifest["files"].items():
+        path = package / name
+        if not path.resolve().is_relative_to(package.resolve()):
+            raise ValueError("unsafe package path")
+        if axc_hash("file", path.read_bytes()) != digest:
+            raise ValueError(f"package file hash mismatch: {name}")
+    binary = package / "bin/axiom"
+    evidence = package / "evidence"
+    cert = json.loads((evidence / "certificate.json").read_bytes())
+    if cert["id"] != manifest["certificate_id"]:
+        raise ValueError("package certificate identity mismatch")
+    unsigned = dict(cert)
+    del unsigned["id"]
+    if axc_hash("cert", canonical(unsigned)) != cert["id"]:
+        raise ValueError("certificate identity mismatch")
+    observed = cert["binding"]["manifest"]
+    if axc_hash("host-impl", binary.read_bytes()) != observed["artifact_hash"]:
+        raise ValueError("package executable mismatch")
+    report = (evidence / "cargo-report.json").read_bytes()
+    if axc_hash("file", report) != observed["cargo_report_hash"]:
+        raise ValueError("package report mismatch")
+    matches = [a for u in json.loads(report)["units"]
+               if u["target"]["name"] == "axiom" and "bin" in u["target"]["kind"]
+               for a in u["artifacts"]
+               if a["path"] == observed["cargo_report_executable"]]
+    if len(matches) != 1 or matches[0]["sha256"] != hashlib.sha256(binary.read_bytes()).hexdigest():
+        raise ValueError("package report executable mismatch")
+    subprocess.run([str(trusted_executable), "verify", str(package / "sources"),
+                    str(evidence), str(binary), *sources], cwd=package, check=True)
+
+
+def test_package(home, root, sources, bundle, executable, certificate_id):
+    package = home / "evidence-package"
+    package.mkdir()
+    (package / "bin").mkdir()
+    shutil.copy2(executable, package / "bin/axiom")
+    shutil.copytree(bundle, package / "evidence")
+    for name in sources:
+        destination = package / "sources" / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(root / name, destination)
+    files = {p.relative_to(package).as_posix(): axc_hash("file", p.read_bytes())
+             for p in sorted(package.rglob("*")) if p.is_file()}
+    manifest = canonical({"schema": "axiom-evidence-package-preview-1",
+                          "certificate_id": certificate_id,
+                          "sources": sorted(sources), "files": files})
+    (package / "package-manifest.json").write_bytes(manifest)
+    identity = axc_hash("file", manifest)
+    with tempfile.TemporaryDirectory() as clean:
+        relocated = Path(clean) / "package"
+        shutil.copytree(package, relocated)
+        shutil.rmtree(package)
+        verify_package(relocated, identity, executable)
+        report = relocated / "evidence/cargo-report.json"
+        original = report.read_bytes()
+        for altered, expected in [(None, "package file set mismatch"),
+                                  (original + b" ", "package file hash mismatch: evidence/cargo-report.json")]:
+            if altered is None:
+                report.unlink()
+            else:
+                report.write_bytes(altered)
+            try:
+                verify_package(relocated, identity, executable)
+            except ValueError as error:
+                if str(error) != expected:
+                    raise
+                print(f"PASS clean package rejected: {error}", flush=True)
+            else:
+                raise RuntimeError("invalid package accepted")
+            finally:
+                report.write_bytes(original)
+        verify_package(relocated, identity, executable)
+    print(f"PASS clean evidence package {identity}: {len(files)} files", flush=True)
 
 
 def bind_report(home, report, executable):
@@ -158,6 +260,7 @@ def bind_report(home, report, executable):
         else:
             raise RuntimeError("tampered binding accepted")
     print(f"PASS AXC1 report binding {cert['id']} executable sha256:{artifact_sha}", flush=True)
+    test_package(home, root, sources, bundle, executable, cert["id"])
 
 
 def main():
