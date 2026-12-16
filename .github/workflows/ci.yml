@@ -133,6 +133,51 @@ jobs:
               print("PASS 143144 fresh arithmetic comparisons across debug and release", flush=True)
           PY
 
+      - name: Install Go for frozen Tesela battery
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Frozen Tesela adversarial battery (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib
+          root = pathlib.Path(os.environ["TESELA_ROOT"])
+          for name, expected in [
+              ("battery/axiom_021_adversarial.py", "f87f498c3e6a85c6ac7df44162dc6fb6468dab48c36769edf4f04e7d82808bd8"),
+              ("battery/EXPECTATIONS.md", "496901257830c547b0c32874afb425933cd99849f122f40e83df065668366469"),
+          ]:
+              if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected:
+                  raise RuntimeError(f"frozen battery changed: {name}")
+          PY
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          (cd "$TESELA_ROOT" && go build -o "$tmp/tcore" ./cmd/tcore)
+          python3 "$TESELA_ROOT/battery/axiom_021_adversarial.py" \
+            --axiom "$PWD/target/release/axiom" --tcore "$tmp/tcore" \
+            --root "$TESELA_ROOT" --full --print-cmd '{bin} print {file}' \
+            --out "$tmp/battery.json"
+          python3 - "$tmp/battery.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = report["results"]
+          ids = [r["id"] for r in rows]
+          observations = {"R3.hex.uppercase", "R5.name-observe"}
+          if len(rows) != 35 or len(set(ids)) != 35 or report["battery_version"] != "1":
+              raise RuntimeError("unexpected frozen battery coverage")
+          for row in rows:
+              expected = "INFO" if row["id"] in observations else "PASS"
+              if row["status"] != expected:
+                  raise RuntimeError(f"battery gate: {row['id']} {row['status']}")
+          if report["summary"] != {"PASS": 33, "FAIL": 0, "SKIP": 0, "INFO": 2, "ERROR": 0}:
+              raise RuntimeError("unexpected frozen battery summary")
+          print("PASS frozen battery: 33 requirements, 2 observations, zero skips")
+          PY
+
       - name: Dot external challenge (mandatory)
         working-directory: axiom
         shell: bash
