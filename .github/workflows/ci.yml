@@ -94,6 +94,45 @@ jobs:
           cargo test --release --locked
           cargo test --release --locked --test axc1 tesela_conformance -- --ignored --nocapture
 
+      - name: Fresh arithmetic regression against pinned Tesela (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, tempfile
+          root = pathlib.Path(os.environ["TESELA_ROOT"])
+          certificate = json.loads((root / "crosscheck/cross-evidence.json").read_bytes())
+          entries = {entry["role"]: entry for entry in certificate["inputs"]}
+          def checked(role, count):
+              entry = entries[role]
+              path = root / entry["path"]
+              raw = path.read_bytes()
+              digest = hashlib.sha256(b"axc/1\\0file\\0" + len(raw).to_bytes(8, "big") + raw).hexdigest()
+              if entry["hash"] != "axc1-sha256:" + digest or entry["count"] != count or len(raw.splitlines()) != count:
+                  raise RuntimeError(f"reference integrity mismatch: {role}")
+              return path
+          with tempfile.TemporaryDirectory() as tmp:
+              for profile in ("debug", "release"):
+                  for cases, reference, count in [
+                      ("cases_axiom", "tesela_on_axiom", 40324),
+                      ("cases_tesela", "tesela_on_tesela", 31092),
+                      ("cases_corpus", "tesela_on_corpus", 156),
+                  ]:
+                      output = pathlib.Path(tmp) / f"{profile}-{cases}.jsonl"
+                      result = subprocess.check_output(
+                          ["python3", "interoperability/compare.py",
+                           str(checked(cases, count)), str(checked(reference, count)),
+                           "--binary", f"target/{profile}/axiom", "--output", str(output)],
+                          text=True,
+                      )
+                      report = json.loads(result)
+                      if report["cases"] != count or report["divergences"] != 0:
+                          raise RuntimeError(f"regression mismatch: {profile} {cases}")
+                      print(f"PASS fresh arithmetic {profile} {cases}: {result.strip()}", flush=True)
+              print("PASS 143144 fresh arithmetic comparisons across debug and release", flush=True)
+          PY
+
       - name: Dot external challenge (mandatory)
         working-directory: axiom
         shell: bash
