@@ -305,6 +305,16 @@ pub fn observed_provenance(root: &Path) -> R<Value> {
 pub fn build_metadata() -> Value {
     Value::Object(BTreeMap::from([
         (
+            "dependency_scope".into(),
+            Value::String("locked-resolution-not-compiled-units".into()),
+        ),
+        (
+            "dependency_lock".into(),
+            Value::String(
+                include_str!(concat!(env!("OUT_DIR"), "/build-dependencies.lock")).into(),
+            ),
+        ),
+        (
             "git_head".into(),
             Value::String(env!("AXIOM_BUILD_GIT_HEAD").into()),
         ),
