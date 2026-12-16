@@ -250,6 +250,60 @@ def test_package(home, root, sources, bundle, executable, certificate_id):
                 raise RuntimeError(f"structural attack accepted: {kind}")
         verify_package(relocated, identity, executable)
         print("PASS untouched package accepted after 8 structural probes", flush=True)
+        # Re-anchor fully consistent inventories, not just malformed manifests.
+        for kind, expected in [
+            ("foreign-certificate", "execution binding mismatch"),
+            ("forged-arithmetic", "arithmetic replay mismatch"),
+        ]:
+            probe = Path(clean) / kind
+            shutil.copytree(relocated, probe)
+            evidence = probe / "evidence"
+            cert_path = evidence / "certificate.json"
+            cert = json.loads(cert_path.read_bytes())
+            binding = cert["binding"]
+            if kind == "foreign-certificate":
+                # Produce a genuine certificate for a different input using the
+                # trusted producer, then retain the original package's inputs.
+                foreign_cases = Path(clean) / "foreign-cases.jsonl"
+                foreign_cases.write_bytes(b'{"id":1,"op":"add","a":"2","b":"4"}\n')
+                foreign_bundle = Path(clean) / "foreign-bundle"
+                subprocess.run([str(executable), "certify", str(root),
+                                str(foreign_cases), str(foreign_bundle), *sources],
+                               check=True)
+                foreign = json.loads((foreign_bundle / "certificate.json").read_bytes())
+                binding["inputs_hash"] = foreign["binding"]["inputs_hash"]
+                binding["results_hash"] = foreign["binding"]["results_hash"]
+            else:
+                forged = b'{"id":1,"ok":"6"}\n'
+                (evidence / "results.jsonl").write_bytes(forged)
+                binding["results_hash"] = axc_hash("file", forged)
+            cert.pop("id")
+            cert["id"] = axc_hash("cert", canonical(cert))
+            cert_path.write_bytes(canonical(cert))
+            value = json.loads((probe / "package-manifest.json").read_bytes())
+            value["certificate_id"] = cert["id"]
+            for name in value["files"]:
+                value["files"][name] = axc_hash("file", (probe / name).read_bytes())
+            raw = canonical(value)
+            (probe / "package-manifest.json").write_bytes(raw)
+            anchor = axc_hash("file", raw)
+            try:
+                verify_package(probe, anchor, executable)
+            except subprocess.CalledProcessError as error:
+                if error.returncode != 2:
+                    raise
+                # Confirm the precise native diagnostic, not merely a failure.
+                result = subprocess.run(
+                    [str(executable), "verify", str(probe / "sources"),
+                     str(evidence), str(probe / "bin/axiom"), *sorted(sources)],
+                    capture_output=True, text=True)
+                if result.returncode != 2 or result.stderr.strip() != expected:
+                    raise RuntimeError(f"unexpected rebound rejection: {result}")
+                print(f"PASS rebound package rejected {kind}: {expected}", flush=True)
+            else:
+                raise RuntimeError(f"rebound attack accepted: {kind}")
+            verify_package(relocated, identity, executable)
+        print("PASS untouched package accepted after 2 rebound probes", flush=True)
     print(f"PASS clean evidence package {identity}: {len(files)} files", flush=True)
 
 
