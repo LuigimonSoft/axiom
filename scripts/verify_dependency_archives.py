@@ -85,12 +85,46 @@ def main():
              "--target-dir", str(home / "target"), "--message-format=json"],
             env=env, check=True, stdout=subprocess.PIPE, text=True,
         )
+        metadata = json.loads(subprocess.check_output(
+            ["cargo", "+1.85.1", "metadata", "--locked", "--offline", "--format-version=1"],
+            env=env, text=True,
+        ))
+        nodes = {node["id"]: node for node in metadata["resolve"]["nodes"]}
+        host = subprocess.check_output(
+            ["rustc", "+1.85.1", "-vV"], env=env, text=True
+        ).split("host: ", 1)[1].splitlines()[0]
+        units = []
+        scripts = []
+        target_dir = (home / "target").resolve()
         roots = {root.resolve(): archive for archive, _, root in checked}
         used = set()
         for line in result.stdout.splitlines():
             message = json.loads(line)
+            if message.get("reason") == "build-script-executed":
+                scripts.append(message)
             if message.get("reason") != "compiler-artifact":
                 continue
+            if message["fresh"]:
+                raise ValueError("unexpected fresh artifact in isolated build")
+            package_id = message["package_id"]
+            artifacts = []
+            for filename in message["filenames"]:
+                artifact = Path(filename).resolve()
+                if not artifact.is_relative_to(target_dir) or not artifact.is_file():
+                    raise ValueError(f"unexpected artifact: {artifact}")
+                artifacts.append({
+                    "path": str(artifact.relative_to(target_dir)),
+                    "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                })
+            units.append({
+                "package_id": package_id,
+                "target": message["target"],
+                "features": sorted(message["features"]),
+                "profile": message["profile"],
+                "fresh": message["fresh"],
+                "resolved_dependencies": nodes[package_id]["deps"],
+                "artifacts": artifacts,
+            })
             manifest = Path(message["manifest_path"]).resolve()
             if manifest == Path("Cargo.toml").resolve():
                 continue
@@ -102,6 +136,18 @@ def main():
                 raise ValueError(f"unexpected compiler target source: {source}")
             used.add(root)
             print(f"PASS compiler target {root.name}: {source.relative_to(root)}", flush=True)
+        report = {
+            "schema": "cargo-observed-units-preview-1",
+            "host": host,
+            "requested_profile": "dev",
+            "requested_target": "default-host",
+            "lock_sha256": hashlib.sha256(Path("Cargo.lock").read_bytes()).hexdigest(),
+            "units": units,
+            "build_scripts": scripts,
+        }
+        print("CARGO_UNIT_REPORT " + json.dumps(report, sort_keys=True), flush=True)
+        if not units or not scripts:
+            raise ValueError("missing compilation or build script observations")
         if not used:
             raise ValueError("no registry compiler artifacts observed")
         for root, archive in roots.items():
