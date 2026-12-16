@@ -44,6 +44,8 @@ fn main() {
     let out = std::path::PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out.join("build-rustc.txt"), version).expect("write compiler metadata");
     println!("cargo:rustc-env=AXIOM_BUILD_GIT_HEAD={}", git_head());
+    std::fs::copy("Cargo.lock", out.join("build-dependencies.lock"))
+        .expect("snapshot locked dependency inventory");
     let mut inventory = String::new();
     for path in [
         "Cargo.lock",
