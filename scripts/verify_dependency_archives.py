@@ -92,6 +92,7 @@ def bind_report(home, report, executable):
             raise ValueError("cargo artifact record mismatch")
     manifest["cargo_report_hash"] = axc_hash("file", report_bytes)
     manifest["cargo_report_scope"] = "ci-observation-unattested"
+    manifest["cargo_report_executable"] = relative
     binding["manifest_hash"] = axc_hash("execution", canonical(manifest))
     cert.pop("id")
     cert["id"] = axc_hash("cert", canonical(cert))
@@ -100,6 +101,50 @@ def bind_report(home, report, executable):
     subprocess.run([str(executable), "verify", str(root), str(bundle),
                     str(executable), *sources], check=True)
     verify_report(report_bytes, artifact)
+    sidecar = bundle / "cargo-report.json"
+    command = [str(executable), "verify", str(root), str(bundle),
+               str(executable), *sources]
+
+    def reject_native(expected):
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode != 2 or result.stderr.strip() != expected:
+            raise RuntimeError(f"unexpected native rejection: {result}")
+        print(f"PASS native report rejected: {expected}", flush=True)
+
+    original_cert = cert_path.read_bytes()
+    try:
+        sidecar.unlink()
+        reject_native("missing or unreadable cargo report")
+        sidecar.write_bytes(report_bytes + b" ")
+        reject_native("cargo report hash mismatch")
+        # Rebind a syntactically valid report with an incorrect executable digest.
+        wrong = json.loads(report_bytes)
+        for unit in wrong["units"]:
+            for output in unit["artifacts"]:
+                if output["path"] == relative:
+                    output["sha256"] = "0" * 64
+        wrong_bytes = canonical(wrong)
+        sidecar.write_bytes(wrong_bytes)
+        manifest["cargo_report_hash"] = axc_hash("file", wrong_bytes)
+        binding["manifest_hash"] = axc_hash("execution", canonical(manifest))
+        cert.pop("id")
+        cert["id"] = axc_hash("cert", canonical(cert))
+        cert_path.write_bytes(canonical(cert))
+        reject_native("cargo artifact record mismatch")
+        try:
+            verify_report(wrong_bytes, artifact)
+        except ValueError as error:
+            if str(error) != "cargo artifact record mismatch":
+                raise
+            print(f"PASS independent report rejected: {error}", flush=True)
+        else:
+            raise RuntimeError("independent verifier accepted wrong executable record")
+    finally:
+        cert_path.write_bytes(original_cert)
+        sidecar.write_bytes(report_bytes)
+        cert = json.loads(original_cert)
+        manifest = cert["binding"]["manifest"]
+    subprocess.run(command, check=True)
     for raw, binary, expected in [
         (report_bytes + b" ", artifact, "cargo report hash mismatch"),
         (report_bytes, artifact + b" ", "cargo report executable mismatch"),
