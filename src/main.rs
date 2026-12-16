@@ -21,6 +21,74 @@ fn certify(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+// Check the optional Cargo sidecar against the authenticated-by-content manifest.
+fn verify_cargo_report(
+    manifest: &axiom::axc1::Value,
+    bundle: &std::path::Path,
+    artifact: &[u8],
+) -> Result<(), String> {
+    use axiom::axc1::{decode, hash, Value};
+    use sha2::{Digest, Sha256};
+    fn field<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+        match value {
+            Value::Object(fields) => fields.get(key),
+            _ => None,
+        }
+    }
+    let sidecar = bundle.join("cargo-report.json");
+    let expected = field(manifest, "cargo_report_hash");
+    let scope = field(manifest, "cargo_report_scope");
+    let path = field(manifest, "cargo_report_executable");
+    if expected.is_none() && scope.is_none() && path.is_none() {
+        if sidecar.symlink_metadata().is_ok() {
+            return Err("unbound cargo report".into());
+        }
+        return Ok(());
+    }
+    if scope != Some(&Value::String("ci-observation-unattested".into())) {
+        return Err("unsupported cargo report scope".into());
+    }
+    let Some(Value::String(path)) = path else {
+        return Err("missing cargo report executable path".into());
+    };
+    let raw = std::fs::read(sidecar).map_err(|_| "missing or unreadable cargo report")?;
+    if expected != Some(&Value::String(hash("file", &raw)?)) {
+        return Err("cargo report hash mismatch".into());
+    }
+    let report = decode(&raw).map_err(|_| "invalid cargo report JSON subset")?;
+    if field(&report, "schema") != Some(&Value::String("cargo-observed-units-preview-1".into())) {
+        return Err("unsupported cargo report schema".into());
+    }
+    let Some(Value::Array(units)) = field(&report, "units") else {
+        return Err("missing cargo report units".into());
+    };
+    let digest = Value::String(format!("{:x}", Sha256::digest(artifact)));
+    let mut matches = 0;
+    for unit in units {
+        let target = field(unit, "target").ok_or("missing cargo target")?;
+        if field(target, "name") != Some(&Value::String("axiom".into()))
+            || !matches!(field(target, "kind"), Some(Value::Array(kinds)) if kinds.contains(&Value::String("bin".into())))
+        {
+            continue;
+        }
+        let Some(Value::Array(outputs)) = field(unit, "artifacts") else {
+            return Err("missing cargo artifacts".into());
+        };
+        for output in outputs {
+            if field(output, "path") == Some(&Value::String(path.clone())) {
+                matches += 1;
+                if field(output, "sha256") != Some(&digest) {
+                    return Err("cargo artifact record mismatch".into());
+                }
+            }
+        }
+    }
+    if matches != 1 {
+        return Err("cargo artifact record mismatch".into());
+    }
+    Ok(())
+}
+
 // Verify an existing bundle against explicitly supplied source and artifact bytes.
 fn verify(args: &[String]) -> Result<(), String> {
     use axiom::axc1::{decode, Value};
@@ -48,6 +116,7 @@ fn verify(args: &[String]) -> Result<(), String> {
     axiom::evidence::verify_execution_certificate(
         &raw, root, &paths, manifest, &inputs, &results, &artifact,
     )?;
+    verify_cargo_report(manifest, bundle, &artifact)?;
     if axiom::evidence::execute_cases(&inputs)? != results {
         return Err("arithmetic replay mismatch".into());
     }
