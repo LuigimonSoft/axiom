@@ -50,7 +50,11 @@ pub fn batch() -> std::io::Result<()> {
 }
 fn decode(s: &str) -> std::io::Result<String> {
     let invalid = || std::io::Error::new(std::io::ErrorKind::InvalidData, "invalid hex UTF-8");
-    if !s.is_ascii() || s.len() % 2 != 0 {
+    if s.len() % 2 != 0
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         return Err(invalid());
     }
     let bytes = (0..s.len())

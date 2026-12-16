@@ -38,5 +38,7 @@ pub fn evaluate(op: Operation, a: i64, b: i64) -> Result<i64, ArithmeticError> {
     result.ok_or(ArithmeticError::Overflow)
 }
 
+pub mod axc1;
 pub mod axs;
+pub mod evidence;
 pub mod wire;

@@ -1,0 +1,408 @@
+name: AXIOM CI
+
+on:
+  pull_request:
+  push:
+    branches: [master, dev/0.2.1-integrity]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: axiom-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Rust / ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      CARGO_TERM_COLOR: always
+      TESELA_ROOT: ${{ github.workspace }}/tesela-reference
+    steps:
+      - name: Checkout AXIOM
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          path: axiom
+
+      - name: Checkout pinned Tesela reference
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: LuigimonSoft/Tesela
+          ref: 5c096a057c50f55f3dd9b3db36353860b29a0000
+          persist-credentials: false
+          path: tesela-reference
+
+      - name: Verify reference and reject tracked OS metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C tesela-reference rev-parse HEAD)" = 5c096a057c50f55f3dd9b3db36353860b29a0000
+          python3 - <<'PY'
+          import subprocess
+          paths = subprocess.check_output(["git", "-C", "axiom", "ls-files", "-z"]).split(b"\0")
+          bad = [p for p in paths if any(c.startswith(b"._") or c == b".DS_Store" for c in p.split(b"/"))]
+          if bad:
+              raise SystemExit(f"Tracked macOS metadata: {bad!r}")
+          PY
+
+      - name: Install pinned Rust toolchain
+        working-directory: axiom
+        shell: bash
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal --component rustfmt --component clippy
+          rustup override set 1.85.1
+          rustc -Vv
+          cargo -V
+          rustfmt --version
+          uname -a
+
+      - name: Format
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! cargo +1.85.1 fmt --all -- --check; then
+            cargo +1.85.1 fmt --all
+            git diff --exit-code HEAD --
+            exit 1
+          fi
+
+      - name: Unit and integration tests
+        working-directory: axiom
+        run: cargo test --locked
+
+      - name: Clippy
+        working-directory: axiom
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: AXC1 independent conformance (mandatory)
+        working-directory: axiom
+        run: cargo test --locked --test axc1 tesela_conformance -- --ignored --nocapture
+
+      - name: Release build and tests
+        working-directory: axiom
+        run: |
+          cargo build --release --locked
+          cargo test --release --locked
+          cargo test --release --locked --test axc1 tesela_conformance -- --ignored --nocapture
+
+      - name: Fresh arithmetic regression against pinned Tesela (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, tempfile
+          root = pathlib.Path(os.environ["TESELA_ROOT"])
+          certificate = json.loads((root / "crosscheck/cross-evidence.json").read_bytes())
+          entries = {entry["role"]: entry for entry in certificate["inputs"]}
+          def checked(role, count):
+              entry = entries[role]
+              path = root / entry["path"]
+              raw = path.read_bytes()
+              digest = hashlib.sha256(b"axc/1\0file\0" + len(raw).to_bytes(8, "big") + raw).hexdigest()
+              if entry["hash"] != "axc1-sha256:" + digest or entry["count"] != count or len(raw.splitlines()) != count:
+                  raise RuntimeError(f"reference integrity mismatch: {role}")
+              return path
+          with tempfile.TemporaryDirectory() as tmp:
+              for profile in ("debug", "release"):
+                  for cases, reference, count in [
+                      ("cases_axiom", "tesela_on_axiom", 40324),
+                      ("cases_tesela", "tesela_on_tesela", 31092),
+                      ("cases_corpus", "tesela_on_corpus", 156),
+                  ]:
+                      output = pathlib.Path(tmp) / f"{profile}-{cases}.jsonl"
+                      result = subprocess.check_output(
+                          ["python3", "interoperability/compare.py",
+                           str(checked(cases, count)), str(checked(reference, count)),
+                           "--binary", f"target/{profile}/axiom", "--output", str(output)],
+                          text=True,
+                      )
+                      report = json.loads(result)
+                      if report["cases"] != count or report["divergences"] != 0:
+                          raise RuntimeError(f"regression mismatch: {profile} {cases}")
+                      print(f"PASS fresh arithmetic {profile} {cases}: {result.strip()}", flush=True)
+              print("PASS 143144 fresh arithmetic comparisons across debug and release", flush=True)
+          PY
+
+      - name: Install Go for frozen Tesela battery
+        uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5
+        with:
+          go-version: "1.22"
+          cache: false
+
+      - name: Frozen Tesela adversarial battery (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, os, pathlib
+          root = pathlib.Path(os.environ["TESELA_ROOT"])
+          for name, expected in [
+              ("battery/axiom_021_adversarial.py", "f87f498c3e6a85c6ac7df44162dc6fb6468dab48c36769edf4f04e7d82808bd8"),
+              ("battery/EXPECTATIONS.md", "496901257830c547b0c32874afb425933cd99849f122f40e83df065668366469"),
+          ]:
+              if hashlib.sha256((root / name).read_bytes()).hexdigest() != expected:
+                  raise RuntimeError(f"frozen battery changed: {name}")
+          PY
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          (cd "$TESELA_ROOT" && go build -o "$tmp/tcore" ./cmd/tcore)
+          python3 "$TESELA_ROOT/battery/axiom_021_adversarial.py" \
+            --axiom "$PWD/target/release/axiom" --tcore "$tmp/tcore" \
+            --root "$TESELA_ROOT" --full --print-cmd '{bin} print {file}' \
+            --out "$tmp/battery.json"
+          python3 - "$tmp/battery.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = report["results"]
+          ids = [r["id"] for r in rows]
+          observations = {"R3.hex.uppercase", "R5.name-observe"}
+          if len(rows) != 35 or len(set(ids)) != 35 or report["battery_version"] != "1":
+              raise RuntimeError("unexpected frozen battery coverage")
+          for row in rows:
+              expected = "INFO" if row["id"] in observations else "PASS"
+              if row["status"] != expected:
+                  raise RuntimeError(f"battery gate: {row['id']} {row['status']}")
+          if report["summary"] != {"PASS": 33, "FAIL": 0, "SKIP": 0, "INFO": 2, "ERROR": 0}:
+              raise RuntimeError("unexpected frozen battery summary")
+          print("PASS frozen battery: 33 requirements, 2 observations, zero skips")
+          PY
+
+      - name: Rust mutation campaign (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil, subprocess, tempfile
+          root = pathlib.Path.cwd()
+          reference = pathlib.Path(os.environ["TESELA_ROOT"])
+          cases = reference / "regression/mutation-killers.cases.jsonl"
+          expected = reference / "regression/mutation-killers.expected.jsonl"
+          mutants = [
+              ("M01-add-wrap", "src/lib.rs", "a.checked_add(b)", "Some(a.wrapping_add(b))"),
+              ("M02-sub-wrap", "src/lib.rs", "a.checked_sub(b)", "Some(a.wrapping_sub(b))"),
+              ("M03-mul-wrap", "src/lib.rs", "a.checked_mul(b)", "Some(a.wrapping_mul(b))"),
+              ("M04-div-overflow-wrap", "src/lib.rs", "a.checked_div(b)", "Some(a.wrapping_div(b))"),
+              ("M05-div-zero", "src/lib.rs", "return Err(ArithmeticError::DivisionByZero);", "return Ok(0);"),
+              ("M06-sub-reversed", "src/lib.rs", "a.checked_sub(b)", "b.checked_sub(a)"),
+              ("M07-literal-leading-zero", "src/wire.rs", "|| digits.starts_with('0')", ""),
+              ("M08-error-priority", "src/wire.rs", "evaluate(operation, literal(a)?, literal(b)?)", "{ let right = literal(b)?; evaluate(operation, literal(a)?, right) }"),
+              ("M09-literal-plus", "src/wire.rs", "let digits = s.strip_prefix('-').unwrap_or(s);", "if s.starts_with('+') { return s.parse().map_err(|_| \"out_of_range\"); } let digits = s.strip_prefix('-').unwrap_or(s);"),
+              ("M10-negative-zero", "src/wire.rs", 'if s != "0"', 'if s != "0" && s != "-0"'),
+              ("M11-div-floor", "src/lib.rs", "a.checked_div(b)", "a.checked_div(b).map(|q| if a % b != 0 && (a < 0) != (b < 0) { q - 1 } else { q })"),
+              ("M12-unknown-op", "src/wire.rs", '_ => return Err("bad_op"),', "_ => Operation::Add,"),
+              ("M13-range-error", "src/wire.rs", 's.parse().map_err(|_| "out_of_range")', 's.parse().map_err(|_| "bad_literal")'),
+          ]
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          def snapshot():
+              return {p: hashlib.sha256((root / os.fsdecode(p)).read_bytes()).hexdigest()
+                      for p in tracked if p}
+          before = snapshot()
+          with tempfile.TemporaryDirectory() as tmp:
+              work = pathlib.Path(tmp)
+              # Preserve the frozen corpus and append independently specified AXIOM cases.
+              extra = [
+                  ("unknown", "2", "3", "bad_op"),
+                  ("", "2", "3", "bad_op"),
+                  ("ADD", "2", "3", "bad_op"),
+                  ("unknown", "+1", "3", "bad_op"),
+                  ("unknown", "2", "9223372036854775808", "bad_op"),
+                  ("parse", "9223372036854775808", "", "out_of_range"),
+                  ("parse", "-9223372036854775809", "", "out_of_range"),
+              ]
+              combined_cases = work / "cases.jsonl"
+              combined_expected = work / "expected.jsonl"
+              def append_rows(source, destination, rows):
+                  raw = source.read_bytes()
+                  if not raw.endswith(b"\n"):
+                      raise RuntimeError("frozen corpus missing newline")
+                  destination.write_bytes(raw + b"".join(
+                      (json.dumps(row, separators=(",", ":")) + "\n").encode()
+                      for row in rows))
+              ids = {json.loads(line)["id"] for line in cases.read_bytes().splitlines()}
+              if len(ids) != 156:
+                  raise RuntimeError("frozen corpus coverage mismatch")
+              first = max(ids) + 1
+              append_rows(cases, combined_cases, [
+                  {"id": first + i, "op": op, "a": a, "b": b}
+                  for i, (op, a, b, err) in enumerate(extra)])
+              append_rows(expected, combined_expected, [
+                  {"id": first + i, "err": err}
+                  for i, (op, a, b, err) in enumerate(extra)])
+              def compare(binary, name):
+                  result = subprocess.run(
+                      ["python3", str(root / "interoperability/compare.py"), str(combined_cases),
+                       str(combined_expected), "--binary", str(binary), "--output", str(work / (name + ".jsonl"))],
+                      capture_output=True, text=True, timeout=120)
+                  report = json.loads(result.stdout)
+                  if report["cases"] != 163:
+                      raise RuntimeError("mutation corpus coverage mismatch")
+                  return result, report
+              baseline, report = compare(root / "target/release/axiom", "baseline")
+              if baseline.returncode != 0 or report["divergences"] != 0:
+                  raise RuntimeError("mutation baseline failed")
+              print("PASS mutation baseline: 163 cases (156 frozen + 7 AXIOM), zero divergences", flush=True)
+              for name, path, old, new in mutants:
+                  checkout = work / name
+                  checkout.mkdir()
+                  for file in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                      shutil.copyfile(root / file, checkout / file)
+                  shutil.copytree(root / "src", checkout / "src")
+                  source = checkout / path
+                  original = source.read_text()
+                  if original.count(old) != 1:
+                      raise RuntimeError(f"mutation anchor changed: {name}")
+                  source.write_text(original.replace(old, new))
+                  subprocess.run(["cargo", "+1.85.1", "build", "--release", "--locked",
+                                  "--offline", "--target-dir", str(checkout / "target")],
+                                 cwd=checkout, check=True, timeout=180)
+                  result, report = compare(checkout / "target/release/axiom", name)
+                  if result.returncode != 1 or report["divergences"] < 1:
+                      raise RuntimeError(f"mutant not killed by semantic divergence: {name}")
+                  print(f"PASS mutant killed {name}: {report['divergences']} divergences", flush=True)
+                  shutil.rmtree(checkout)
+              final, report = compare(root / "target/release/axiom", "final")
+              if final.returncode != 0 or report["divergences"] != 0:
+                  raise RuntimeError("mutation final baseline failed")
+          if snapshot() != before:
+              raise RuntimeError("mutation campaign changed tracked files")
+          print("PASS mutation campaign: 13/13 killed; original unchanged", flush=True)
+          PY
+
+      - name: Dot external challenge (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture=external-challenge-001
+          verifier="$fixture/contributions/dot/verify.py"
+          python3 "$verifier" "$fixture" results.jsonl
+          status=0
+          output=$(python3 "$verifier" "$fixture" tampered-results.jsonl 2>&1) || status=$?
+          printf '%s\n' "$output"
+          test "$status" -eq 1
+          grep -q '^FAIL results_hash:' <<< "$output"
+          python3 "$fixture/contributions/dot/arithmetic.py" "$fixture"
+
+      - name: Build inventory cache invalidation
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, shutil, subprocess, tempfile, tomllib
+          with tempfile.TemporaryDirectory() as tmp:
+              root = pathlib.Path(tmp)
+              for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                  shutil.copyfile(name, root / name)
+              shutil.copytree("src", root / "src")
+              def build(expected_head="unknown", checkout=None):
+                  checkout = root if checkout is None else checkout
+                  result = subprocess.run(
+                      ["cargo", "+1.85.1", "build", "--locked", "--target-dir", str(checkout / "target"), "--message-format=json"],
+                      cwd=checkout, check=True, stdout=subprocess.PIPE, text=True,
+                  )
+                  messages = [json.loads(line) for line in result.stdout.splitlines()]
+                  outputs = [
+                      pathlib.Path(message["out_dir"])
+                      for message in messages
+                      if message.get("reason") == "build-script-executed"
+                      and (pathlib.Path(message["out_dir"]) / "build-inputs.txt").is_file()
+                  ]
+                  assert len(outputs) == 1, outputs
+                  metadata = next(
+                      message for message in messages
+                      if message.get("reason") == "build-script-executed"
+                      and pathlib.Path(message["out_dir"]) == outputs[0]
+                  )
+                  assert ["AXIOM_BUILD_GIT_HEAD", expected_head] in metadata["env"], metadata
+                  lock = (outputs[0] / "build-dependencies.lock").read_bytes()
+                  assert lock == (checkout / "Cargo.lock").read_bytes()
+                  packages = tomllib.loads(lock.decode())["package"]
+                  locked = {(p["name"], p["version"]): p for p in packages}
+                  assert len(locked) == len(packages)
+                  for p in packages:
+                      if p["name"] != "axiom":
+                          assert p["source"] == "registry+https://github.com/rust-lang/crates.io-index"
+                          assert len(p["checksum"]) == 64
+                          assert all(c in "0123456789abcdef" for c in p["checksum"])
+                  resolved = json.loads(subprocess.check_output(
+                      ["cargo", "+1.85.1", "metadata", "--locked", "--format-version=1"],
+                      cwd=checkout, text=True,
+                  ))
+                  by_id = {p["id"]: p for p in resolved["packages"]}
+                  root_id = resolved["resolve"]["root"]
+                  root_node = next(n for n in resolved["resolve"]["nodes"] if n["id"] == root_id)
+                  direct = {by_id[d["pkg"]]["name"] for d in root_node["deps"]}
+                  assert direct == {"sha2"}, direct
+                  for p in by_id.values():
+                      assert (p["name"], p["version"]) in locked, p["name"]
+                      assert p["source"] == locked[(p["name"], p["version"])].get("source")
+                  for message in messages:
+                      if message.get("reason") == "compiler-artifact":
+                          assert message["package_id"] in by_id, message["package_id"]
+                  return (outputs[0] / "build-inputs.txt").read_text()
+              def check(inventory):
+                  for line in inventory.splitlines():
+                      digest, name = line.split("  ", 1)
+                      assert hashlib.sha256((root / name).read_bytes()).hexdigest() == digest, name
+              before = build()
+              check(before)
+              assert build() == before
+              source = root / "src/lib.rs"
+              with source.open("ab") as stream:
+                  stream.write(b"\n// cache invalidation probe\n")
+              after = build()
+              check(after)
+              assert before != after
+              def git(*args):
+                  return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+              git("init")
+              git("config", "user.name", "CI")
+              git("config", "user.email", "ci@example.invalid")
+              git("add", "Cargo.toml", "Cargo.lock", "build.rs", "src")
+              git("commit", "-m", "initial")
+              first = git("rev-parse", "HEAD")
+              # Start a fresh target after introducing Git metadata.
+              shutil.rmtree(root / "target")
+              assert build(first) == after
+              git("commit", "--allow-empty", "-m", "identity only")
+              second = git("rev-parse", "HEAD")
+              assert first != second
+              assert build(second) == after
+              git("checkout", "--detach", first)
+              assert build(first) == after
+              # Exercise packed refs and a linked worktree with its own cache.
+              git("branch", "cache-probe", first)
+              git("pack-refs", "--all", "--prune")
+              worktree = root / "linked"
+              git("worktree", "add", str(worktree), "cache-probe")
+              assert build(first, worktree) == after
+              git("-C", str(worktree), "commit", "--allow-empty", "-m", "linked identity")
+              third = git("-C", str(worktree), "rev-parse", "HEAD")
+              assert third != first
+              assert build(third, worktree) == after
+              git("pack-refs", "--all", "--prune")
+              assert build(third, worktree) == after
+              git("-C", str(worktree), "reset", "--hard", first)
+              assert build(first, worktree) == after
+          PY
+
+      - name: Independent dependency archive verification
+        working-directory: axiom
+        run: python3 scripts/verify_dependency_archives.py
+
+      - name: Ensure tracked files remain unchanged
+        working-directory: axiom
+        run: git diff --exit-code HEAD --

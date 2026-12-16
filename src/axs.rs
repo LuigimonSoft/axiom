@@ -2,11 +2,56 @@
 use crate::{evaluate, ArithmeticError, Operation};
 #[derive(Debug)]
 pub struct Graph {
-    pub name: String,
-    pub operation: Operation,
-    pub operands: [usize; 2],
+    name: String,
+    operation: Operation,
+    operands: [Input; 2],
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Input {
+    A,
+    B,
+}
+
+impl Input {
+    fn index(self) -> usize {
+        match self {
+            Self::A => 0,
+            Self::B => 1,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::A => "a",
+            Self::B => "b",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Type {
+    I64,
+    ArithmeticError,
+    ResultI64ArithmeticError,
+}
+
 fn identifier(s: &str) -> bool {
+    if s.len() > 128
+        || matches!(
+            s,
+            "unit"
+                | "input"
+                | "output"
+                | "effects"
+                | "return"
+                | "end"
+                | "I64"
+                | "Result"
+                | "ArithmeticError"
+        )
+    {
+        return false;
+    }
     let mut b = s.bytes();
     matches!(b.next(), Some(c) if c.is_ascii_alphabetic() || c == b'_')
         && b.all(|c| c.is_ascii_alphanumeric() || c == b'_')
@@ -40,8 +85,8 @@ pub fn parse(source: &str) -> Result<Graph, &'static str> {
         _ => return Err("AXS_UNKNOWN_OPERATION"),
     };
     let index = |s| match s {
-        "a" => Ok(0),
-        "b" => Ok(1),
+        "a" => Ok(Input::A),
+        "b" => Ok(Input::B),
         _ => Err("AXS_UNKNOWN_INPUT"),
     };
     Ok(Graph {
@@ -55,17 +100,71 @@ impl Graph {
         let inputs = [a, b];
         evaluate(
             self.operation,
-            inputs[self.operands[0]],
-            inputs[self.operands[1]],
+            inputs[self.operands[0].index()],
+            inputs[self.operands[1].index()],
         )
     }
-    pub fn canonical(&self) -> String {
-        let op = match self.operation {
-            Operation::Add => "add",
-            Operation::Sub => "sub",
-            Operation::Mul => "mul",
-            Operation::Div => "div",
+    pub fn input_types(&self) -> [Type; 2] {
+        [Type::I64; 2]
+    }
+
+    pub fn output_type(&self) -> Type {
+        Type::ResultI64ArithmeticError
+    }
+
+    fn op_name(&self) -> &'static str {
+        match self.operation {
+            Operation::Add => "checked.add",
+            Operation::Sub => "checked.sub",
+            Operation::Mul => "checked.mul",
+            Operation::Div => "checked.div",
+        }
+    }
+
+    pub fn print(&self) -> String {
+        format!(
+            "unit {}\ninput a:I64 b:I64\noutput Result<I64,ArithmeticError>\neffects {{}}\nreturn {} {} {}\nend\n",
+            self.name,
+            self.op_name(),
+            self.operands[0].name(),
+            self.operands[1].name()
+        )
+    }
+
+    fn projection(&self, normalized: bool) -> String {
+        let mut operands = self.operands;
+        if normalized && matches!(self.operation, Operation::Add | Operation::Mul) {
+            operands.sort();
+        }
+        let unit = if normalized {
+            String::new()
+        } else {
+            format!(",\"unit\":\"{}\"", self.name)
         };
-        format!("{{\"schema\":\"axs-preview-1\",\"unit\":\"{}\",\"inputs\":[\"I64\",\"I64\"],\"nodes\":[{{\"op\":\"checked.{}\",\"args\":[{},{}],\"type\":\"Result<I64,ArithmeticError>\"}}],\"effects\":[]}}", self.name, op, self.operands[0], self.operands[1])
+        format!(
+            "{{\"effects\":[],\"inputs\":[\"I64\",\"I64\"],\"nodes\":[{{\"args\":[{},{}],\"op\":\"{}\",\"type\":\"Result<I64,ArithmeticError>\"}}],\"schema\":\"axs-preview-2\"{unit}}}",
+            operands[0].index(),
+            operands[1].index(),
+            self.op_name()
+        )
+    }
+
+    pub fn structural_hash(&self) -> String {
+        crate::axc1::hash("axs.structural", self.projection(false).as_bytes())
+            .expect("constant valid domain")
+    }
+
+    pub fn normalized_hash(&self) -> String {
+        crate::axc1::hash("axs.normalized", self.projection(true).as_bytes())
+            .expect("constant valid domain")
+    }
+
+    pub fn canonical(&self) -> String {
+        format!(
+            "{{\"graph\":{},\"normalized_hash\":\"{}\",\"structural_hash\":\"{}\"}}",
+            self.projection(false),
+            self.normalized_hash(),
+            self.structural_hash()
+        )
     }
 }

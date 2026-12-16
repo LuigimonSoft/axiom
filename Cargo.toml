@@ -6,3 +6,7 @@ rust-version = "1.70"
 description = "Experimental AI-native language arithmetic core"
 
 [dependencies]
+sha2 = "=0.10.9"
+
+[build-dependencies]
+sha2 = "=0.10.9"
