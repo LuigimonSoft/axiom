@@ -1,0 +1,5 @@
+# Dependency source integrity (experimental)
+
+The mandatory archive verifier compares every regular file in each locked registry archive with its extracted Cargo cache counterpart, rejects unexpected files except Cargo's `.cargo-ok` marker, and rejects symlinks and unsupported archive member types. It builds offline with the same isolated Cargo home and a fresh target directory, checks registry compiler-artifact manifest and target source paths against the verified trees, then repeats the tree comparison. A deliberately modified Rust source must be rejected and is restored afterward.
+
+This is a before/after observation, not a trace of every compiler file read. Cargo's artifact messages identify reported target entry points, not all modules, generated files, build-script inputs, linker inputs, compiler binaries or environment. Transient changes between checks, malicious tools, registry author authenticity, permissions and reproducible binary identity are outside scope. The lockfile is the reference trust input. The isolated CI build is not an attestation of another build or of Luis's physical M4. No release approval is implied.
