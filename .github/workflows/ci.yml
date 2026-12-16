@@ -108,7 +108,7 @@ jobs:
               entry = entries[role]
               path = root / entry["path"]
               raw = path.read_bytes()
-              digest = hashlib.sha256(b"axc/1\\0file\\0" + len(raw).to_bytes(8, "big") + raw).hexdigest()
+              digest = hashlib.sha256(b"axc/1\0file\0" + len(raw).to_bytes(8, "big") + raw).hexdigest()
               if entry["hash"] != "axc1-sha256:" + digest or entry["count"] != count or len(raw.splitlines()) != count:
                   raise RuntimeError(f"reference integrity mismatch: {role}")
               return path
