@@ -198,6 +198,11 @@ jobs:
               ("M06-sub-reversed", "src/lib.rs", "a.checked_sub(b)", "b.checked_sub(a)"),
               ("M07-literal-leading-zero", "src/wire.rs", "|| digits.starts_with('0')", ""),
               ("M08-error-priority", "src/wire.rs", "evaluate(operation, literal(a)?, literal(b)?)", "{ let right = literal(b)?; evaluate(operation, literal(a)?, right) }"),
+              ("M09-literal-plus", "src/wire.rs", "let digits = s.strip_prefix('-').unwrap_or(s);", "if s.starts_with('+') { return s.parse().map_err(|_| \"out_of_range\"); } let digits = s.strip_prefix('-').unwrap_or(s);"),
+              ("M10-negative-zero", "src/wire.rs", 'if s != "0"', 'if s != "0" && s != "-0"'),
+              ("M11-div-floor", "src/lib.rs", "a.checked_div(b)", "a.checked_div(b).map(|q| if a % b != 0 && (a < 0) != (b < 0) { q - 1 } else { q })"),
+              ("M12-unknown-op", "src/wire.rs", '_ => return Err("bad_op"),', "_ => Operation::Add,"),
+              ("M13-range-error", "src/wire.rs", 's.parse().map_err(|_| "out_of_range")', 's.parse().map_err(|_| "bad_literal")'),
           ]
           tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
           def snapshot():
@@ -243,7 +248,7 @@ jobs:
                   raise RuntimeError("mutation final baseline failed")
           if snapshot() != before:
               raise RuntimeError("mutation campaign changed tracked files")
-          print("PASS mutation campaign: 8/8 killed; original unchanged", flush=True)
+          print("PASS mutation campaign: 13/13 killed; original unchanged", flush=True)
           PY
 
       - name: Dot external challenge (mandatory)
