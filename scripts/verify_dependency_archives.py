@@ -49,6 +49,72 @@ def verify_tree(archive, root):
     return len(expected)
 
 
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":")).encode("utf-8")
+
+
+def axc_hash(domain, data):
+    prefix = b"axc/1\0" + domain.encode("ascii") + b"\0"
+    return "axc1-sha256:" + hashlib.sha256(
+        prefix + len(data).to_bytes(8, "big") + data
+    ).hexdigest()
+
+
+def bind_report(home, report, executable):
+    root = Path.cwd()
+    cases = home / "binding-cases.jsonl"
+    cases.write_bytes(b'{"id":1,"op":"add","a":"2","b":"3"}\n')
+    bundle = home / "binding-evidence"
+    sources = ["Cargo.toml", "Cargo.lock", "build.rs", "src/main.rs",
+               "src/lib.rs", "src/axs.rs", "src/axc1.rs", "src/evidence.rs",
+               "src/wire.rs", "scripts/verify_dependency_archives.py"]
+    subprocess.run([str(executable), "certify", str(root), str(cases),
+                    str(bundle), *sources], check=True)
+    cert_path = bundle / "certificate.json"
+    cert = json.loads(cert_path.read_bytes())
+    binding = cert["binding"]
+    manifest = binding["manifest"]
+    report_bytes = canonical(report)
+    artifact = executable.read_bytes()
+    artifact_sha = hashlib.sha256(artifact).hexdigest()
+    relative = str(executable.relative_to((home / "target").resolve()))
+    def verify_report(raw, binary):
+        if axc_hash("file", raw) != manifest["cargo_report_hash"]:
+            raise ValueError("cargo report hash mismatch")
+        if axc_hash("host-impl", binary) != manifest["artifact_hash"]:
+            raise ValueError("cargo report executable mismatch")
+        observed = json.loads(raw)
+        matches = [a for u in observed["units"]
+                   if "bin" in u["target"]["kind"] and u["target"]["name"] == "axiom"
+                   for a in u["artifacts"] if a["path"] == relative]
+        if len(matches) != 1 or matches[0]["sha256"] != hashlib.sha256(binary).hexdigest():
+            raise ValueError("cargo artifact record mismatch")
+    manifest["cargo_report_hash"] = axc_hash("file", report_bytes)
+    manifest["cargo_report_scope"] = "ci-observation-unattested"
+    binding["manifest_hash"] = axc_hash("execution", canonical(manifest))
+    cert.pop("id")
+    cert["id"] = axc_hash("cert", canonical(cert))
+    cert_path.write_bytes(canonical(cert))
+    (bundle / "cargo-report.json").write_bytes(report_bytes)
+    subprocess.run([str(executable), "verify", str(root), str(bundle),
+                    str(executable), *sources], check=True)
+    verify_report(report_bytes, artifact)
+    for raw, binary, expected in [
+        (report_bytes + b" ", artifact, "cargo report hash mismatch"),
+        (report_bytes, artifact + b" ", "cargo report executable mismatch"),
+    ]:
+        try:
+            verify_report(raw, binary)
+        except ValueError as error:
+            if str(error) != expected:
+                raise
+            print(f"PASS binding tamper rejected: {error}", flush=True)
+        else:
+            raise RuntimeError("tampered binding accepted")
+    print(f"PASS AXC1 report binding {cert['id']} executable sha256:{artifact_sha}", flush=True)
+
+
 def main():
     # Isolate the download cache from any previous build or user cache.
     with tempfile.TemporaryDirectory() as tmp:
@@ -93,6 +159,7 @@ def main():
         host = subprocess.check_output(
             ["rustc", "+1.85.1", "-vV"], env=env, text=True
         ).split("host: ", 1)[1].splitlines()[0]
+        executable = None
         units = []
         scripts = []
         target_dir = (home / "target").resolve()
@@ -106,6 +173,8 @@ def main():
                 continue
             if message["fresh"]:
                 raise ValueError("unexpected fresh artifact in isolated build")
+            if message.get("executable") and message["target"]["name"] == "axiom":
+                executable = Path(message["executable"]).resolve()
             package_id = message["package_id"]
             artifacts = []
             for filename in message["filenames"]:
@@ -153,6 +222,9 @@ def main():
         for root, archive in roots.items():
             verify_tree(archive, root)
         print(f"Verified extracted trees before and after build; {len(used)} registry packages observed")
+        if executable is None:
+            raise ValueError("missing AXIOM executable")
+        bind_report(home, report, executable)
         original, expected, root = checked[0]
         source = next(p for p in root.rglob("*.rs") if p.is_file())
         saved = source.read_bytes()
