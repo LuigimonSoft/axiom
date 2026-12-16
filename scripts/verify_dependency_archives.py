@@ -141,25 +141,41 @@ def test_package(home, root, sources, bundle, executable, certificate_id):
         shutil.copytree(package, relocated)
         shutil.rmtree(package)
         verify_package(relocated, identity, executable)
-        report = relocated / "evidence/cargo-report.json"
-        original = report.read_bytes()
-        for altered, expected in [(None, "package file set mismatch"),
-                                  (original + b" ", "package file hash mismatch: evidence/cargo-report.json")]:
-            if altered is None:
-                report.unlink()
-            else:
-                report.write_bytes(altered)
+        print("PASS isolated package baseline accepted", flush=True)
+        # Each mutation starts from a separate copy of the untouched baseline.
+        # Exercise every inventoried file, not only the Cargo report.
+        probes = []
+        for name in sorted(files):
+            probes.append(("missing", name, "package file set mismatch"))
+            probes.append(("modified", name, f"package file hash mismatch: {name}"))
+        probes.extend([
+            ("extra", "unexpected.txt", "package file set mismatch"),
+            ("extra", "evidence/undeclared.json", "package file set mismatch"),
+            ("modified", "package-manifest.json", "package manifest identity mismatch"),
+        ])
+        for index, (operation, name, expected) in enumerate(probes):
+            probe = Path(clean) / f"probe-{index}"
+            shutil.copytree(relocated, probe)
             try:
-                verify_package(relocated, identity, executable)
-            except ValueError as error:
-                if str(error) != expected:
-                    raise
-                print(f"PASS clean package rejected: {error}", flush=True)
-            else:
-                raise RuntimeError("invalid package accepted")
+                target = probe / name
+                if operation == "missing":
+                    target.unlink()
+                elif operation == "extra":
+                    target.write_bytes(b"undeclared")
+                else:
+                    target.write_bytes(target.read_bytes() + b" ")
+                try:
+                    verify_package(probe, identity, executable)
+                except ValueError as error:
+                    if str(error) != expected:
+                        raise
+                    print(f"PASS isolated package rejected {operation} {name}: {error}", flush=True)
+                else:
+                    raise RuntimeError(f"invalid package accepted: {operation} {name}")
             finally:
-                report.write_bytes(original)
+                shutil.rmtree(probe)
         verify_package(relocated, identity, executable)
+        print(f"PASS untouched package accepted after {len(probes)} isolated probes", flush=True)
     print(f"PASS clean evidence package {identity}: {len(files)} files", flush=True)
 
 
