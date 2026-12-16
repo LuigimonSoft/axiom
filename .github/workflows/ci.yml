@@ -178,6 +178,74 @@ jobs:
           print("PASS frozen battery: 33 requirements, 2 observations, zero skips")
           PY
 
+      - name: Rust mutation campaign (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, shutil, subprocess, tempfile
+          root = pathlib.Path.cwd()
+          reference = pathlib.Path(os.environ["TESELA_ROOT"])
+          cases = reference / "regression/mutation-killers.cases.jsonl"
+          expected = reference / "regression/mutation-killers.expected.jsonl"
+          mutants = [
+              ("M01-add-wrap", "src/lib.rs", "a.checked_add(b)", "Some(a.wrapping_add(b))"),
+              ("M02-sub-wrap", "src/lib.rs", "a.checked_sub(b)", "Some(a.wrapping_sub(b))"),
+              ("M03-mul-wrap", "src/lib.rs", "a.checked_mul(b)", "Some(a.wrapping_mul(b))"),
+              ("M04-div-overflow-wrap", "src/lib.rs", "a.checked_div(b)", "Some(a.wrapping_div(b))"),
+              ("M05-div-zero", "src/lib.rs", "return Err(ArithmeticError::DivisionByZero);", "return Ok(0);"),
+              ("M06-sub-reversed", "src/lib.rs", "a.checked_sub(b)", "b.checked_sub(a)"),
+              ("M07-literal-leading-zero", "src/wire.rs", "|| digits.starts_with('0')", ""),
+              ("M08-error-priority", "src/wire.rs", "evaluate(operation, literal(a)?, literal(b)?)", "{ let right = literal(b)?; evaluate(operation, literal(a)?, right) }"),
+          ]
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).split(b"\0")
+          def snapshot():
+              return {p: hashlib.sha256((root / os.fsdecode(p)).read_bytes()).hexdigest()
+                      for p in tracked if p}
+          before = snapshot()
+          with tempfile.TemporaryDirectory() as tmp:
+              work = pathlib.Path(tmp)
+              def compare(binary, name):
+                  result = subprocess.run(
+                      ["python3", str(root / "interoperability/compare.py"), str(cases),
+                       str(expected), "--binary", str(binary), "--output", str(work / (name + ".jsonl"))],
+                      capture_output=True, text=True, timeout=120)
+                  report = json.loads(result.stdout)
+                  if report["cases"] != 156:
+                      raise RuntimeError("mutation corpus coverage mismatch")
+                  return result, report
+              baseline, report = compare(root / "target/release/axiom", "baseline")
+              if baseline.returncode != 0 or report["divergences"] != 0:
+                  raise RuntimeError("mutation baseline failed")
+              print("PASS mutation baseline: 156 cases, zero divergences", flush=True)
+              for name, path, old, new in mutants:
+                  checkout = work / name
+                  checkout.mkdir()
+                  for file in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                      shutil.copyfile(root / file, checkout / file)
+                  shutil.copytree(root / "src", checkout / "src")
+                  source = checkout / path
+                  original = source.read_text()
+                  if original.count(old) != 1:
+                      raise RuntimeError(f"mutation anchor changed: {name}")
+                  source.write_text(original.replace(old, new))
+                  subprocess.run(["cargo", "+1.85.1", "build", "--release", "--locked",
+                                  "--offline", "--target-dir", str(checkout / "target")],
+                                 cwd=checkout, check=True, timeout=180)
+                  result, report = compare(checkout / "target/release/axiom", name)
+                  if result.returncode != 1 or report["divergences"] < 1:
+                      raise RuntimeError(f"mutant not killed by semantic divergence: {name}")
+                  print(f"PASS mutant killed {name}: {report['divergences']} divergences", flush=True)
+                  shutil.rmtree(checkout)
+              final, report = compare(root / "target/release/axiom", "final")
+              if final.returncode != 0 or report["divergences"] != 0:
+                  raise RuntimeError("mutation final baseline failed")
+          if snapshot() != before:
+              raise RuntimeError("mutation campaign changed tracked files")
+          print("PASS mutation campaign: 8/8 killed; original unchanged", flush=True)
+          PY
+
       - name: Dot external challenge (mandatory)
         working-directory: axiom
         shell: bash
