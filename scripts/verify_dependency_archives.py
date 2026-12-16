@@ -63,9 +63,31 @@ def axc_hash(domain, data):
 
 
 def verify_package(package, expected_id, trusted_executable):
+    if package.is_symlink() or not package.is_dir():
+        raise ValueError("unsafe package root")
     manifest_path = package / "package-manifest.json"
+    if manifest_path.is_symlink() or not manifest_path.is_file():
+        raise ValueError("unsafe package manifest")
     raw = manifest_path.read_bytes()
-    manifest = json.loads(raw)
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate manifest key")
+            result[key] = value
+        return result
+    manifest = json.loads(raw, object_pairs_hook=unique_object)
+    if not isinstance(manifest, dict) or set(manifest) != {
+        "schema", "certificate_id", "sources", "files"
+    }:
+        raise ValueError("invalid package manifest fields")
+    if not isinstance(manifest["sources"], list) or not isinstance(manifest["files"], dict):
+        raise ValueError("invalid package inventory")
+    for name in manifest["sources"]:
+        if (not isinstance(name, str) or not name or "\\" in name
+                or ":" in name or any(ord(c) < 32 for c in name)
+                or any(part in ("", ".", "..") for part in name.split("/"))):
+            raise ValueError("unsafe source path")
     if canonical(manifest) != raw or axc_hash("file", raw) != expected_id:
         raise ValueError("package manifest identity mismatch")
     if manifest["schema"] != "axiom-evidence-package-preview-1":
@@ -176,6 +198,58 @@ def test_package(home, root, sources, bundle, executable, certificate_id):
                 shutil.rmtree(probe)
         verify_package(relocated, identity, executable)
         print(f"PASS untouched package accepted after {len(probes)} isolated probes", flush=True)
+        # Structural attacks use a fresh copy and, where applicable, a new anchor.
+        for index, (kind, expected) in enumerate([
+            ("root-link", "unsafe package root"),
+            ("manifest-link", "unsafe package manifest"),
+            ("file-link", "package symlink"),
+            ("duplicate-key", "duplicate manifest key"),
+            ("absolute-source", "unsafe source path"),
+            ("parent-source", "unsafe source path"),
+            ("unknown-field", "invalid package manifest fields"),
+            ("wrong-certificate", "package certificate identity mismatch"),
+        ]):
+            probe = Path(clean) / f"structural-{index}"
+            shutil.copytree(relocated, probe)
+            candidate = probe
+            anchor = identity
+            manifest_path = probe / "package-manifest.json"
+            if kind == "root-link":
+                candidate = Path(clean) / "root-link"
+                candidate.symlink_to(probe, target_is_directory=True)
+            elif kind == "manifest-link":
+                manifest_path.unlink()
+                manifest_path.symlink_to(relocated / "package-manifest.json")
+            elif kind == "file-link":
+                target = probe / "bin/axiom"
+                target.unlink()
+                target.symlink_to(relocated / "bin/axiom")
+            else:
+                value = json.loads(manifest_path.read_bytes())
+                if kind == "duplicate-key":
+                    raw = b'{"schema":null,' + manifest_path.read_bytes()[1:]
+                else:
+                    if kind == "absolute-source":
+                        value["sources"].append("/outside")
+                    elif kind == "parent-source":
+                        value["sources"].append("../outside")
+                    elif kind == "unknown-field":
+                        value["unexpected"] = True
+                    else:
+                        value["certificate_id"] = "axc1-sha256:" + "0" * 64
+                    raw = canonical(value)
+                manifest_path.write_bytes(raw)
+                anchor = axc_hash("file", raw)
+            try:
+                verify_package(candidate, anchor, executable)
+            except ValueError as error:
+                if str(error) != expected:
+                    raise
+                print(f"PASS structural package rejected {kind}: {error}", flush=True)
+            else:
+                raise RuntimeError(f"structural attack accepted: {kind}")
+        verify_package(relocated, identity, executable)
+        print("PASS untouched package accepted after 8 structural probes", flush=True)
     print(f"PASS clean evidence package {identity}: {len(files)} files", flush=True)
 
 
