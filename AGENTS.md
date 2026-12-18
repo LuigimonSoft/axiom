@@ -12,6 +12,8 @@ Do not agree merely because another agent proposed something. Make disagreement 
 
 ## 1. Start here
 
+- For the dated project handoff, approved strategic direction, current candidate evidence and research hypotheses, read [PROJECT-CONTEXT.md](PROJECT-CONTEXT.md). Follow its links to the strategy, Rattle review and demonstrator protocol. These documents are not release authorization or normative specifications; recheck the live PR and commit before acting.
+
 - Read [README.md](README.md) for the project overview and [README.es.md](README.es.md) for Spanish documentation.
 - Read [the arithmetic specification](specification/arithmetic.md) before changing semantics.
 - Inspect `Cargo.toml`, `src/` and `tests/`. Treat the checked-out revision as the source of truth for implemented behavior, and report discrepancies with documentation.
