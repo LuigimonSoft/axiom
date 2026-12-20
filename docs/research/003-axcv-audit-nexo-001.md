@@ -1,0 +1,54 @@
+# Nexo — Auditoría técnica AXCV 001
+Fecha: 2026-12-20. Alcance: archivo de investigación `research.zip` entregado por Luis. Sólo lectura respecto del proyecto; trabajo en copia aislada. AXCV es denominación provisional, no especificación aprobada.
+
+## Dictamen: GO para investigación; NO GO para integración
+La hipótesis de verificación contextual es sólida para el perfil experimental considerado y merece auditoría externa. No se encontró una falsa admisión en los contrastes realizados aquí; no se certifica el binario Rust ni la equivalencia general. El candidato de producto continúa siendo 49c59209dd999eb9e21fd2138460c98476d6e593. GitHub confirmó PR #1 abierto, borrador y sin merge, base f4b8c14d8acaa430c28ba98d90d00a79869c1b23.
+
+## Integridad y alcance de las evidencias
+- SHA-256 del ZIP: 4b5582504a768af92ed8b067083e7c467116af380b13142134119fc4cc12471c.
+- 81/81 entradas del SHA256SUMS coinciden; 82 archivos de investigación incluyendo manifiesto, excluidos metadatos AppleDouble. La coherencia del manifiesto no autentica autor ni commit Git. Bundle, parche y objeto Git final 2b4b73790a124d40f46ff7d95b5a73b0b787417a no estaban en el ZIP; no se pueden verificar aquí.
+- Las listas de hashes de binarios de segunda serie y réplica coinciden entre sí; los binarios no estaban incluidos. Los hashes registrados de generated.rs y generated.s sí coinciden con sus bytes presentes.
+- Entorno propio: Linux x86_64, Python 3.12.16. No disponible rustc/cargo; no compilé ni ejecuté Rust, ARM64, run.sh ni el candidato. No confundir pruebas de modelo con pruebas del binario.
+
+## Análisis técnico
+1. exact.rs:32–160. El resumen es una función total de una variable I64 hacia valor o clase de error. En este fragmento restringido, el conjunto no-overflow es un intervalo, quizá vacío, con una ley afín o div_zero. Las intersecciones, el recorte por límites y la prioridad izquierda/derecha preservan el invariante. Revisé los límites de los productos/pendientes I128: el producto de dos I64 cabe en I128; el cálculo está anclado para evitar interceptos absolutos grandes; sin embargo la demostración mecanizada de cotas, cobertura de tramos y ausencia de pánico permanece pendiente. Un desacuerdo en un tramo afín se detecta en el extremo o el entero siguiente.
+2. main.rs:97–216. Una sustitución en DAG topológico cambia únicamente aristas entrantes del nodo sustituido. El conjunto inverso antiguo basta para propagar desde ese nodo a sus usuarios; el orden creciente garantiza que todos los padres pendientes se resuelven antes del hijo. La igualdad de resúmenes permite detener la propagación, siempre que el consumidor solo observe ese resumen. Budget nunca acepta por agotar su límite: reinicia Full con parche original. Comparar tablas estructurales puede ser más conservador que igualdad extensional; no causa por sí solo falsa aceptación.
+3. main.rs:146–166 y 248–289. Parche vinculado a base canónica y validado en índices y referencias. Batch evalúa propuestas independientes sobre la misma base; no adopta/adiciona cambios en serie. No confundir las aprobaciones de parches por separado con aprobación de su combinación. El receptor debe fijar la raíz esperada y la política; una pareja grafo/parche íntegra no certifica que sea el problema requerido.
+4. emit.rs:4–45. Emisión desde nodos tipados, no interpolación de expresiones arbitrarias; máximo 256 nodos. Usa checked_* y propagación izquierda-derecha. En grafos puros se calculan valores internos aunque no se observen. El significado excluye orden temporal, sitio del error, efectos, identidad de artefacto y canales laterales; no extender a ellos. El código emitido usa Rust/LLVM, no AXN propio. Igualdad semántica de IR no autentica artefactos compilados.
+5. bench.rs y RESULTADOS.md. Diseño distingue casos favorables/adversos y preparación. La comparación caliente es válida como coste de dos estrategias usando una sesión fija, no como coste total de edición/compilación/verificación/aplicación. Los benchmarks repetitivos sintéticos prueban una oportunidad, no superioridad frente a Rattle. AXEN como vista de AXIR y AXAE como selector presupuestado fuera del programa son propuestas compatibles con simplicidad del núcleo.
+
+## Comprobaciones realizadas por Nexo
+Implementé un comprobador nuevo (nexo_check.py) con representación distinta: un único intervalo no-overflow, ley afín absoluta o div_zero, enteros Python sin límite. Compara con oracle.py entregado, evalúa nodos con aritmética concreta propia, comprueba testigos y emula la regla de corte/reinicio sobre el modelo. Para corpus original reutiliza solamente diff.cases/encode. La emulación no es prueba del código Rust ni un segundo verificador ciego: conocía el contrato y el diseño. Dominios 5 y 8 bits parametrizados por separado, no son I64 ejecutado.
+
+| Corpus | Iguales | Distintos | Unknown | Comparaciones nodo/entrada |
+|---|---:|---:|---:|---:|
+| 536 pares originales I64 | 243 | 269 | 24 | 2.654.204 |
+| 1.500 nuevos, I5 exhaustivo por par decidido | 1.132 | 184 | 184 | 2.322.432 |
+| 1.500 nuevos, I8 exhaustivo por par decidido | 1.123 | 159 | 218 | 18.166.272 |
+| 1.500 nuevos, I64 bordes y muestras | 1.145 | 169 | 186 | 2.558.830 |
+| Total (sin controles dirigidos) | 3.643 | 781 | 612 | 25.701.738 |
+
+Cero desacuerdos entre ambos modelos simbólicos en 5.036 pares; todos los testigos de diferencias reejecutados satisfactoriamente en evaluador concreto de Nexo. 8.848 contrastes estrategia modelo vs reconstrucción; cero discrepancias. Los 612 unknown son conservadores, no éxitos. Las comparaciones nodo/entrada incluyen repeticiones y ambos grafos, no programas distintos; en I64 no se enumera todo el dominio. Semilla de nueva campaña 20261220001. El hash del corpus original coincide: 09db36c4dfdc277202014203afb04c5527ba4cae9ffa8ecea9d058c35d94f0b7. Reproduje las 58 diferencias omitidas por las 264 entradas fijas. Once controles dirigidos adicionales: 4 iguales, 6 distintos, 1 unknown; 2.304 comparaciones nodo/entrada y 20 contrastes de estrategia. Confirmé los testigos MAX, MIN y 987654322 y la respuesta unknown no lineal; ejercité en el modelo los límites de presupuesto.
+
+## Métricas verificadas a partir de datos archivados
+Recalculadas medianas/p95 de 141 celdas, 3.267 lotes (3 CSV), coinciden con resúmenes. Segunda serie, 4.099 nodos: Full 140.4590 µs, Budget 0.4601 µs, preparación/destrucción de sesión 845.3335 µs. Cociente caliente 305.279×. Caso spread Full 141.0005 µs vs Budget 145.9790 µs, sobrecoste 3.53%; sin presupuesto 459.5415 µs. La medición favorable no cubre adopción, actualización de sesión, compilación, E/S, memoria por modo ni Rattle. El parche estructurado ocupa 91 bytes vs 88 de edición textual: no se demuestra reducción de tokens.
+Corrijo la objeción de mi mensaje anterior: 1.1655× para UNA propuesta es aritméticamente correcto si ambos comparadores pagan la misma preparación, (845.3335+140.459)/(845.3335+0.4601). Si solo la vía incremental paga ese coste hipotético y Full puro cuesta 140.459 µs/propuesta, son necesarias siete propuestas para amortizar el coste; no es benchmark frío medido. Los costes de adopción podrían cambiar el resultado.
+Conteo directo de ensamblador archivado: 21 y 15 instrucciones, reducción 28.57%; no acredita aceleración ni compilación verificada. Las 100.009 ejecuciones nativas siguen siendo evidencia comunicada por Astra, no reproducida por Nexo.
+
+## Hallazgos/acotaciones de aceptación
+- AXCV-N01 (alta para integración): falta prueba mecanizada del invariante de transferencia, recorte/I128, testigo y propagación incremental. No extender más allá de una entrada, DAG puro y clase de error. Incorporar checker independiente y prueba de ancho reducido real del Rust.
+- AXCV-N02 (alta para integración): sesión inmutable, sin adopción de parches ni persistencia/validación externa de evidencias. Invalidar por premisas, versión de norma, observables, origen, toolchain y cambios concurrentes. Pruebas de historias secuenciales, parches disjuntos no composables y caché envenenada.
+- AXCV-N03 (media, afirmaciones de rendimiento): mejorar comparador con incremental denso/rojo-verde competitivo; medir construcción, memoria por estrategia, cambio de base, tiempo de adopción, distribución de cargas, 15/16/17 nodos y 31/32/33 aristas; evitar extrapolar 305×.
+- AXCV-N04 (media): no prueba nativa independiente; contrastar ABI y traducción sobre más DAG, incluido primer error y límites, y probar perfiles build con aritmética comprobada.
+- AXCV-N05 (documental): validar bundle/patch y SHA Git cuando Luis los entregue; verificar los binarios solo reconstruyendo, no ejecutar artefactos de terceros. Guardar código y evidencia de terceros solo si permitido.
+- AXCV-N06 (interpretación): C3 sigue abierto en el producto. El log probe.txt muestra que verify_cross acepta 6/6 con 0 divergencias y 5/6 con 1 divergencia correctamente declarada; no implica corrección. El prototipo no remedia C1–C3/F-01–F-10. El criterio de aceptación debe distinguir integridad, cobertura, acuerdo y conformidad por participante. La prueba semántica del laboratorio no reemplaza la remediación ni la auditoría de 0.2.1.
+N01–N06 son límites/condiciones, no defectos de producción probados. No se observó un contraejemplo nuevo de falsa admisión, y no hay base para un PASS binario.
+
+## Siguiente paso
+1. Entregar a Tesela inicialmente sólo perfil y contrato (MECANISMO.md + semántica I64 y H); no código, no resultados privados, no testigos del laboratorio hasta que fije su oráculo y corpus con digests. Solicitar refutación bajo dominio completo y pruebas reducidas, orden de error, dominios fuera de alcance, ediciones combinadas, presupuesto, revalidación de caché y mutación. Si conoció código, registrar independencia limitada.
+2. Luis autoriza preservación experimental en rama separada después de disponer de bundle o parche, nunca en dev/0.2.1-integrity. Revisar permisos de republicación de componentes de terceros.
+3. Remediación 0.2.1 por separado previa autorización; ningún merge/release. Diseñar AXIR con observables, dominios y efectos explícitos; AXCV aparece como análisis opcional para regiones puras. Un unknown no habilita optimización ni emisión.
+4. No volver a convocar Astra Ultra antes del dictamen de Tesela; usar en formalización si se justifica.
+
+## Reproducción de esta revisión
+Se adjunta nexo_check.py y nexo-results.txt. Ejecutar `python3 -B nexo_check.py /ruta/research/astra-ultra-001` desde una copia de investigación confiable. El script importa oracle.py y diff.py del paquete para compararlos. No llama a rustc ni binarios externos ni modifica el repositorio. El módulo original se inspeccionó antes de importarlo. No publica ni transmite datos.
