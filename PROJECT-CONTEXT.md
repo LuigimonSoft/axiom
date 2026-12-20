@@ -96,3 +96,17 @@ Prompt de recuperación:
 ## 6. Mantenimiento continuo
 
 Al cerrar cada tarea registrar fecha, SHA base/final, alcance, decisión, archivos, pruebas con comandos/exit status, evidencias y enlaces, recursos, limitaciones, bloqueos y siguiente acción. Actualizar el registro documental mediante un cambio independiente y auditable. No copiar una conversación completa ni almacenar secretos. Cambiar los estados únicamente con fuentes verificables. AGENTS.md y especificaciones aprobadas tienen prioridad sobre propuestas; si hay conflicto, solicitar aclaración.
+
+
+## 7. Actualización posterior — 2026-12-20: auditoría Tesela y AXCV / Astra Ultra
+
+Esta sección es posterior a la consolidación 2026-12-18 de las secciones anteriores y prevalece sobre sus referencias a una auditoría de Tesela todavía pendiente.
+
+- Tesela comunicó **CONDITIONAL PASS** para el candidato inalterado \`49c59209dd999eb9e21fd2138460c98476d6e593\`: C1 tipos AXS externos estructurados, C2 entorno \`declared\` completo y C3 \`verify_cross\` sólo prueba acuerdo aunque todos concuerden en un resultado falso. Diez hallazgos F-01–F-10 siguen pendientes de remediación. El fallo de acuerdo falso no rompe por sí mismo la ruta principal de \`verify\`.
+- Astra Ultra comunicó investigación experimental de **verificación contextual incremental**: grafo sintético de 4.099 nodos, revalidación de dos nodos, aproximadamente 305× en sesión preparada favorable; preparación ~845 µs y peor caso presupuestado ~146 µs frente a ~141 µs completo. No se ha demostrado ventaja global frente a Rattle ni reducción de tokens. Prototipo Rust, oráculo Python, datos y ensamblador comunicados por el investigador; rama local declarada \`research/astra-ultra-001\`, commit declarado \`2b4b73790a124d40f46ff7d95b5a73b0b787417a\`, **no publicados ni autenticados por Nexo**.
+- **Nexo auditó un paquete \`research.zip\`** de SHA-256 \`4b5582504a768af92ed8b067083e7c467116af380b13142134119fc4cc12471c\`, 81/81 entradas de manifiesto verificadas. Contraste independiente parcial en Python: 5.036 propuestas, 3.643 equivalentes, 781 diferencias con testigos reproducidos y 612 fuera de alcance; 25.701.738 comparaciones nodo/entrada, cero desacuerdos entre los modelos examinados. No se compiló Rust ni se reprodujo ARM64; no existe todavía prueba mecanizada ni revisión ciega. La reproducción dependió del oráculo incluido en el paquete, por lo que no debe llamarse independencia completa.
+- **Informe completo preservado en rama documental separada**: [AXCV — auditoría Nexo 001](https://github.com/LuigimonSoft/axiom/blob/docs/axcv-audit-001/docs/research/003-axcv-audit-nexo-001.md). Dictamen **GO para investigación; NO GO para integración**. AXCV es un nombre provisional; no es RFC aprobado.
+- Siguiente decisión técnica: solicitar, cuando Luis lo autorice, una evaluación ciega de Tesela basada inicialmente en contrato matemático, no en resultados ni código del prototipo; continuar en paralelo la remediación de 0.2.1 sin usar este estudio como excepción para C1–C3.
+- **Restricciones vigentes**: el PR #1 permanece abierto en borrador, la rama del candidato y \`master\` no se modifican, no hay merge/release, ni se deben difundir paquetes originales, binarios o materiales privados de colaboradores sin autorización específica.
+
+Esta actualización registra información recibida y observaciones de alcance limitado, no certifica el software de Astra Ultra ni modifica la autoridad del fundador.
