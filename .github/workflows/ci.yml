@@ -307,7 +307,7 @@ jobs:
               for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
                   shutil.copyfile(name, root / name)
               shutil.copytree("src", root / "src")
-              def build(expected_head="unknown", checkout=None):
+              def build(expected_head="unknown", checkout=None, expected_dirty=None):
                   checkout = root if checkout is None else checkout
                   result = subprocess.run(
                       ["cargo", "+1.85.1", "build", "--locked", "--target-dir", str(checkout / "target"), "--message-format=json"],
@@ -327,6 +327,9 @@ jobs:
                       and pathlib.Path(message["out_dir"]) == outputs[0]
                   )
                   assert ["AXIOM_BUILD_GIT_HEAD", expected_head] in metadata["env"], metadata
+                  if expected_dirty is None:
+                      expected_dirty = "unknown" if expected_head == "unknown" else "false"
+                  assert ["AXIOM_BUILD_GIT_DIRTY", expected_dirty] in metadata["env"], metadata
                   lock = (outputs[0] / "build-dependencies.lock").read_bytes()
                   assert lock == (checkout / "Cargo.lock").read_bytes()
                   packages = tomllib.loads(lock.decode())["package"]
@@ -376,6 +379,13 @@ jobs:
               first = git("rev-parse", "HEAD")
               # Start a fresh target after introducing Git metadata.
               shutil.rmtree(root / "target")
+              assert build(first) == after
+              with source.open("ab") as stream:
+                  stream.write(b"\n// dirty build input probe\n")
+              dirty_inventory = build(first, expected_dirty="true")
+              check(dirty_inventory)
+              assert dirty_inventory != after
+              git("checkout", "--", "src/lib.rs")
               assert build(first) == after
               git("commit", "--allow-empty", "-m", "identity only")
               second = git("rev-parse", "HEAD")

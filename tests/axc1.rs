@@ -63,7 +63,10 @@ fn local_contract_vectors() {
     }
     let nested = |depth| format!("{}null{}", "[".repeat(depth), "]".repeat(depth));
     let allowed = nested(64);
-    assert_eq!(canonicalize(allowed.as_bytes()).unwrap(), allowed.as_bytes());
+    assert_eq!(
+        canonicalize(allowed.as_bytes()).unwrap(),
+        allowed.as_bytes()
+    );
     assert!(canonicalize(nested(65).as_bytes()).is_err());
 
     assert_eq!(canonicalize(br#""\u001B""#).unwrap(), br#""\u001b""#);
@@ -71,7 +74,10 @@ fn local_contract_vectors() {
         canonicalize(br#""\ud83d\ude00""#).unwrap(),
         "\"😀\"".as_bytes()
     );
-    let non_ascii = Value::Object(std::collections::BTreeMap::from([("é".into(), Value::Null)]));
+    let non_ascii = Value::Object(std::collections::BTreeMap::from([(
+        "é".into(),
+        Value::Null,
+    )]));
     assert!(axiom::axc1::encode(&non_ascii).is_err());
     let mut value = Value::Null;
     for _ in 0..64 {

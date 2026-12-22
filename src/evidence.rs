@@ -342,6 +342,18 @@ pub fn build_metadata() -> Value {
             Value::String(env!("CARGO_PKG_VERSION").into()),
         ),
         (
+            "git_dirty".into(),
+            match env!("AXIOM_BUILD_GIT_DIRTY") {
+                "true" => Value::Bool(true),
+                "false" => Value::Bool(false),
+                _ => Value::Null,
+            },
+        ),
+        (
+            "git_dirty_scope".into(),
+            Value::String("fixed-build-input-inventory".into()),
+        ),
+        (
             "source_inventory_sha256".into(),
             Value::String(include_str!(concat!(env!("OUT_DIR"), "/build-inputs.txt")).into()),
         ),
@@ -722,6 +734,39 @@ pub fn execute_and_certify_declared(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn source_inventory_confined_to_root() {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+
+        let temp = std::env::temp_dir().join(format!("axiom-inventory-{}", std::process::id()));
+        fs::create_dir(&temp).unwrap();
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = fs::remove_dir_all(&self.0);
+            }
+        }
+        let _cleanup = Cleanup(temp.clone());
+        let root = temp.join("root");
+        let other = temp.join("other");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&other).unwrap();
+        fs::write(root.join("local.txt"), b"test fixture").unwrap();
+        fs::write(other.join("fixture.txt"), b"test fixture").unwrap();
+
+        assert!(source_inventory(&root, &["local.txt"]).is_ok());
+        symlink(other.join("fixture.txt"), root.join("file-link")).unwrap();
+        symlink(&other, root.join("directory-link")).unwrap();
+        for path in ["file-link", "directory-link/fixture.txt"] {
+            assert_eq!(
+                source_inventory(&root, &[path]).unwrap_err(),
+                "path escapes root"
+            );
+        }
+    }
 
     #[test]
     fn actual_execution_certificate() {

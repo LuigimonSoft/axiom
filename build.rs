@@ -43,10 +43,13 @@ fn main() {
     let version = String::from_utf8(output.stdout).expect("compiler version UTF-8");
     let out = std::path::PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out.join("build-rustc.txt"), version).expect("write compiler metadata");
-    println!("cargo:rustc-env=AXIOM_BUILD_GIT_HEAD={}", git_head());
+    let head = git_head();
+    println!("cargo:rustc-env=AXIOM_BUILD_GIT_HEAD={head}");
     std::fs::copy("Cargo.lock", out.join("build-dependencies.lock"))
         .expect("snapshot locked dependency inventory");
     let mut inventory = String::new();
+    let mut complete = head != "unknown";
+    let mut dirty = false;
     for path in [
         "Cargo.lock",
         "Cargo.toml",
@@ -60,10 +63,29 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={path}");
         let bytes = std::fs::read(path).expect("read build input");
+        if head != "unknown" {
+            let output = Command::new("git")
+                .args(["show", &format!("{head}:{path}")])
+                .output();
+            match output {
+                Ok(expected) if expected.status.success() => {
+                    dirty |= expected.stdout != bytes;
+                }
+                _ => complete = false,
+            }
+        }
         let digest = Sha256::digest(bytes);
         inventory.push_str(&format!("{digest:x}  {path}\n"));
     }
     std::fs::write(out.join("build-inputs.txt"), inventory).expect("write build inventory");
+    let dirty_status = if dirty {
+        "true"
+    } else if complete {
+        "false"
+    } else {
+        "unknown"
+    };
+    println!("cargo:rustc-env=AXIOM_BUILD_GIT_DIRTY={dirty_status}");
     for key in ["TARGET", "HOST", "PROFILE", "OPT_LEVEL", "DEBUG"] {
         let value = env::var(key).expect("Cargo build metadata");
         println!("cargo:rustc-env=AXIOM_BUILD_{key}={value}");
