@@ -8,7 +8,12 @@ fn arithmetic_contract() {
         for b in values.iter().copied() {
             let x = i128::from(a);
             let y = i128::from(b);
-            for op in [Operation::Add, Operation::Sub, Operation::Mul, Operation::Div] {
+            for op in [
+                Operation::Add,
+                Operation::Sub,
+                Operation::Mul,
+                Operation::Div,
+            ] {
                 let expected = match op {
                     Operation::Div if b == 0 => Err(ArithmeticError::DivisionByZero),
                     _ => {
