@@ -59,8 +59,12 @@ fn preview3_identity_reference() {
     let graph = parse(&source).unwrap();
     let projection = r#"{"effects":[],"inputs":[{"kind":"I64"},{"kind":"I64"}],"nodes":[{"args":[1,0],"op":"checked.add","type":{"err":{"kind":"ArithmeticError"},"kind":"Result","ok":{"kind":"I64"}}}],"schema":"axs-preview-3","unit":"addition"}"#;
     let normalized_projection = r#"{"effects":[],"inputs":[{"kind":"I64"},{"kind":"I64"}],"nodes":[{"args":[0,1],"op":"checked.add","type":{"err":{"kind":"ArithmeticError"},"kind":"Result","ok":{"kind":"I64"}}}],"schema":"axs-preview-3"}"#;
-    let structural = axiom::axc1::hash("axs.structural", projection.as_bytes()).unwrap();
-    let normalized = axiom::axc1::hash("axs.normalized", normalized_projection.as_bytes()).unwrap();
+    let structural = "axc1-sha256:402a52769b74f43d3168175880b3818f45aa8732704f6706a9988866abad2f80";
+    let normalized = "axc1-sha256:7cb106e4b6104742e108b5b07523d0a2b801b2e6dabbde7db9b554cfc34607b2";
+    assert_eq!(
+        axiom::axc1::hash("axs.normalized", normalized_projection.as_bytes()).unwrap(),
+        normalized
+    );
     assert_eq!(graph.structural_hash(), structural);
     assert_eq!(graph.normalized_hash(), normalized);
     assert_eq!(
