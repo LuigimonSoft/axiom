@@ -1,0 +1,39 @@
+# AXIOM 0.2.1 — remediación de auditoría 001
+
+**Registro de continuidad, 2026-12-22 — Nexo. No es dictamen independiente ni aprobación de publicación.**
+
+- Candidato auditado: `49c59209dd999eb9e21fd2138460c98476d6e593`, dev/0.2.1-integrity; PR #1 abierto en borrador.
+- Trabajo: dev/0.2.1-remediation.
+- SHA validado: [f3e788b](https://github.com/LuigimonSoft/axiom/commit/f3e788b000d072746078a03b9c590a56a266cf03), [CI #162](https://github.com/LuigimonSoft/axiom/actions/runs/50979566651), Ubuntu y macOS completos.
+- Nuevo SHA: [72ec0e9](https://github.com/LuigimonSoft/axiom/commit/72ec0e94c842591b671b25daf8d308960f6cd013), [CI #164](https://github.com/LuigimonSoft/axiom/actions/runs/50980337044), pendiente al redactar.
+- Referencia Tesela 5c096a057c50f55f3dd9b3db36353860b29a0000 y batería congelada intactas.
+
+| Requisito/hallazgo | Acción | Estado interno |
+|---|---|---|
+| C1 | AXS preview-3 con tipos estructurados y vectores; preview-2 histórico | Implementado, CI #162, revisión independiente pendiente |
+| C2 | Preview-4 declara procesador, SO, tipo de entorno e identidad de especificación; unknown por defecto, observaciones separadas, sin atestación | Implementado 8461ba7; validación nueva pendiente |
+| C3/F-01 | Ambos lados deben coincidir con evaluador aritmético | Implementado, CI #162; semántica más estricta, revisión independiente pendiente |
+| F-02/F-04 | Hex no conforme: rechazo limpio y códigos definidos | Implementado, CI #162 |
+| F-03 | Vectores AXS, dominios y borde 128/129 | Implementado, CI #162 |
+| F-05 | Regresión de revisión de codificación | Implementado, CI #162 |
+| F-06 | Cargo.toml/lock 0.2.1, CLI --version, build.package_version | Implementado 8461ba7; no es release |
+| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | Parcial: conformidad completa externa sigue explícita y obligatoria en CI |
+| F-08 | README en ambos idiomas corregidos | Implementado 8461ba7 |
+| F-09 | git_dirty embebido compara inventario fijo de compilación con blobs HEAD; null si indeterminado. No representa todo el árbol | Implementado 72ec0e9, CI de caché pendiente |
+| F-10 | Regresión unitaria defensiva de confinamiento de inventario con ficheros sintéticos temporales | Añadida 72ec0e9; no cambia política de rutas |
+| lineage_id | Identidad estable independiente del hash semántico | Pendiente de contrato |
+| Mutación integral | Matriz por módulos y clasificación de supervivientes | Pendiente de ejecución nueva |
+
+Las CI #161 y #163 fallaron exclusivamente en Format; se aplicaron los diffs
+de rustfmt sin modificar el gate. El entorno de edición no tenía Rust
+disponible; no se afirma compilación local. C2 admite identidad declarada, no
+comprobación de verdad respecto de una especificación externa. La prueba física
+M4 de 49c5920 no se traslada a otro SHA. El dictamen Tesela v2 CONDITIONAL PASS
+es histórico y solo cubre ese SHA. Los tres puntos C1/C2/C3 deben pasar revisión
+independiente en el nuevo candidato.
+
+Siguiente paso: CI completa, matriz de resultados, ampliar cobertura de mutación,
+comprobar MSRV si se mantiene afirmación, congelar SHA y validar en M4 físico
+con declaración real e identidad de especificación. Entregar evidencias a Luis
+para su coordinación con Tesela. Sin contacto directo, merge, release ni
+integración AXCV/AXIR mientras no se cierre la puerta de integridad.
