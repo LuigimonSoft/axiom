@@ -41,6 +41,79 @@ fn local_regressions() {
         "{\"a\":\"\u{2028}\",\"z\":0}".as_bytes()
     );
 }
+
+#[test]
+fn local_contract_vectors() {
+    for input in [
+        b"9007199254740993".as_slice(),
+        b"-9007199254740993",
+        b"null false",
+        b"\x0cnull",
+        b"\xef\xbb\xbfnull",
+        b"\"\t\"",
+        br#"{"\u00e9":1}"#,
+        br#"{"a":1,"a":2}"#,
+        br#""\udc00""#,
+        br#""\ud800\u0041""#,
+    ] {
+        assert!(canonicalize(input).is_err(), "{input:?}");
+    }
+    for input in [b"9007199254740992".as_slice(), b"-9007199254740992"] {
+        assert_eq!(canonicalize(input).unwrap(), input);
+    }
+    let nested = |depth| format!("{}null{}", "[".repeat(depth), "]".repeat(depth));
+    let allowed = nested(64);
+    assert_eq!(canonicalize(allowed.as_bytes()).unwrap(), allowed.as_bytes());
+    assert!(canonicalize(nested(65).as_bytes()).is_err());
+
+    assert_eq!(canonicalize(br#""\u001B""#).unwrap(), br#""\u001b""#);
+    assert_eq!(
+        canonicalize(br#""\ud83d\ude00""#).unwrap(),
+        "\"😀\"".as_bytes()
+    );
+    let non_ascii = Value::Object(std::collections::BTreeMap::from([("é".into(), Value::Null)]));
+    assert!(axiom::axc1::encode(&non_ascii).is_err());
+    let mut value = Value::Null;
+    for _ in 0..64 {
+        value = Value::Array(vec![value]);
+    }
+    assert_eq!(axiom::axc1::encode(&value).unwrap(), allowed.as_bytes());
+    assert!(axiom::axc1::encode(&Value::Array(vec![value])).is_err());
+}
+
+#[test]
+fn local_hash_reference() {
+    // Expected values calculated with Python hashlib over AXC1 domain framing.
+    for (domain, data, expected) in [
+        (
+            "cert",
+            b"{}".as_slice(),
+            "axc1-sha256:3ec491a26f40fe4f95ae644db8feda7d030f9d4fc71718a981ac9f6d55272fdd",
+        ),
+        (
+            "file",
+            b"{}",
+            "axc1-sha256:813e4179508d86c8e3cac0881bdd1232810b25320988cf609038120d7094f526",
+        ),
+        (
+            "file",
+            b"abc",
+            "axc1-sha256:b82db789a40771be7edb894a089c3139f7ffd4835357b13d0a35fb2825ca7727",
+        ),
+        (
+            "file",
+            b"",
+            "axc1-sha256:a1787a7f32fb689c4a0568f1e2e2717982498dbc8ed988375509b89bdb522693",
+        ),
+    ] {
+        assert_eq!(hash(domain, data).unwrap(), expected);
+    }
+    assert_eq!(
+        certificate_id(br#"{"id":"ignored"}"#).unwrap(),
+        "axc1-sha256:3ec491a26f40fe4f95ae644db8feda7d030f9d4fc71718a981ac9f6d55272fdd"
+    );
+}
+
 #[test]
 #[ignore = "requires independent Tesela checkout; run explicitly"]
 fn tesela_conformance() {

@@ -6,14 +6,26 @@ use std::process::ExitCode;
 // Create a new output directory so existing evidence is never overwritten.
 fn certify(args: &[String]) -> Result<(), String> {
     use std::path::Path;
+    let usage =
+        "Usage: axiom certify ROOT CASES NEW_OUTPUT_DIR [--declare FILE] SOURCE [SOURCE ...]";
     if args.len() < 6 {
-        return Err("Usage: axiom certify ROOT CASES NEW_OUTPUT_DIR SOURCE [SOURCE ...]".into());
+        return Err(usage.into());
     }
     let root = Path::new(&args[2]);
     let inputs = std::fs::read(&args[3]).map_err(|e| e.to_string())?;
     let output = Path::new(&args[4]);
-    let paths: Vec<&str> = args[5..].iter().map(String::as_str).collect();
-    let (results, certificate) = axiom::evidence::execute_and_certify(root, &paths, &inputs)?;
+    let (declared, start) = if args[5] == "--declare" {
+        if args.len() < 8 {
+            return Err(usage.into());
+        }
+        let raw = std::fs::read(&args[6]).map_err(|e| e.to_string())?;
+        (axiom::axc1::decode(&raw)?, 7)
+    } else {
+        (axiom::evidence::unknown_declarations(), 5)
+    };
+    let paths: Vec<&str> = args[start..].iter().map(String::as_str).collect();
+    let (results, certificate) =
+        axiom::evidence::execute_and_certify_declared(root, &paths, &inputs, declared)?;
     std::fs::create_dir(output).map_err(|e| e.to_string())?;
     std::fs::write(output.join("cases.jsonl"), inputs).map_err(|e| e.to_string())?;
     std::fs::write(output.join("results.jsonl"), results).map_err(|e| e.to_string())?;
@@ -126,6 +138,10 @@ fn verify(args: &[String]) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() == 2 && args[1] == "--version" {
+        println!("axiom {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
     if matches!(args.get(1).map(String::as_str), Some("certify" | "verify")) {
         let result = if args[1] == "certify" {
             certify(&args)

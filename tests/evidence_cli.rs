@@ -79,11 +79,19 @@ fn evidence_cli_roundtrip_and_tampering() {
         _ => panic!("manifest"),
     };
     assert_eq!(fields["build"], axiom::evidence::build_metadata());
+    assert_eq!(fields["declared"], axiom::evidence::unknown_declarations());
+    let Value::Object(build) = &fields["build"] else {
+        panic!("build");
+    };
+    assert_eq!(
+        build["package_version"],
+        Value::String(env!("CARGO_PKG_VERSION").into())
+    );
     assert!(fields.contains_key("observed"));
     use axiom::axc1::Value;
     assert_eq!(
         fields["schema"],
-        Value::String("execution-preview-3".into())
+        Value::String("execution-preview-4".into())
     );
     let Value::Object(runtime) = &fields["runtime"] else {
         panic!("runtime");
@@ -133,6 +141,66 @@ fn evidence_cli_roundtrip_and_tampering() {
     bad_runtime.insert("cpu_model".into(), Value::Null);
     malformed.insert("runtime".into(), Value::Object(bad_runtime));
     assert!(axiom::evidence::bind_execution(&Value::Object(malformed), input, b"").is_err());
+    let declarations = temp.join("declared.json");
+    let declared_bundle = temp.join("declared-bundle");
+    let declared = br#"{"processor":"Apple M4","os":"macOS test fixture","environment_type":"physical","specification":"axiom.arithmetic.test"}"#;
+    fs::write(&declarations, declared).unwrap();
+    let certify_declared = |destination: &Path| {
+        Command::new(bin)
+            .arg("certify")
+            .arg(root)
+            .arg(&cases)
+            .arg(destination)
+            .arg("--declare")
+            .arg(&declarations)
+            .arg("Cargo.toml")
+            .output()
+            .unwrap()
+    };
+    let created = certify_declared(&declared_bundle);
+    assert!(created.status.success(), "{:?}", created);
+    let raw = fs::read(declared_bundle.join("certificate.json")).unwrap();
+    let Value::Object(certificate) = axiom::axc1::decode(&raw).unwrap() else {
+        panic!("certificate");
+    };
+    let Value::Object(binding) = &certificate["binding"] else {
+        panic!("binding");
+    };
+    let Value::Object(manifest_fields) = &binding["manifest"] else {
+        panic!("manifest");
+    };
+    assert_eq!(
+        manifest_fields["declared"],
+        axiom::axc1::decode(declared).unwrap()
+    );
+    assert_eq!(certificate["execution_attested"], Value::Bool(false));
+    let verified = Command::new(bin)
+        .arg("verify")
+        .arg(root)
+        .arg(&declared_bundle)
+        .arg(bin)
+        .arg("Cargo.toml")
+        .output()
+        .unwrap();
+    assert!(verified.status.success(), "{:?}", verified);
+    let mut bad_manifest = manifest_fields.clone();
+    let Value::Object(mut bad_declared) = bad_manifest["declared"].clone() else {
+        panic!("declared");
+    };
+    bad_declared.insert("environment_type".into(), Value::String("invalid".into()));
+    bad_manifest.insert("declared".into(), Value::Object(bad_declared));
+    assert!(axiom::evidence::bind_execution(&Value::Object(bad_manifest), input, b"").is_err());
+    let invalid_bundle = temp.join("invalid-declaration");
+    fs::write(&declarations, b"{}").unwrap();
+    let rejected = certify_declared(&invalid_bundle);
+    assert_eq!(rejected.status.code(), Some(2));
+    assert!(!invalid_bundle.exists());
+    let version = Command::new(bin).arg("--version").output().unwrap();
+    assert!(version.status.success());
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap(),
+        concat!("axiom ", env!("CARGO_PKG_VERSION"), "\n")
+    );
     // Verify against a separate source snapshot without modifying the checkout.
     let snapshot = temp.join("snapshot");
     fs::create_dir(&snapshot).unwrap();

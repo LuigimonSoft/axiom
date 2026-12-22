@@ -6,9 +6,9 @@
 
 AXIOM es un proyecto experimental de lenguaje de programación nativo para IA, pensado para el desarrollo multiagente, la seguridad verificable, la depuración determinista y la ejecución nativa. Su desafío de ingeniería a largo plazo es implementar ML-KEM-768 en el propio AXIOM.
 
-## Estado actual: prototipo aritmético 0.2.0
+## Estado actual: candidato 0.2.1 en remediación (no publicado)
 
-Este paquete Rust sin dependencias externas implementa aritmética comprobada de enteros de 64 bits con signo y una interfaz JSON de terminal. Todavía no es un compilador AXIOM, VM, sandbox ni implementación criptográfica. No se afirma disponer de pruebas formales ni mediciones en M4. Las pruebas se incluyen, pero no se han ejecutado en el entorno de empaquetado.
+Este paquete Rust (con la dependencia SHA-256 sha2 fijada y sus dependencias transitivas) implementa aritmética comprobada de enteros de 64 bits con signo y una interfaz JSON de terminal. Todavía no es un compilador AXIOM, VM, sandbox ni implementación criptográfica. No se afirma disponer de pruebas formales ni mediciones en M4. Las evidencias de CI y M4 físico corresponden a sus commits exactos; este candidato requiere una nueva validación.
 
 ## Primeros pasos (Apple Silicon)
 
@@ -49,4 +49,4 @@ Apple Silicon es el primer destino. El fundador conserva la autoridad de publica
 ## Vista previa 0.2.0
 [Especificación AXS](specification/axs-preview.md). Ejecuta `cargo fmt`, `cargo test --locked`, `cargo build --release --locked`. Después `./target/release/axiom run examples/add.axm --a 12 --b 4` y `./target/release/axiom graph examples/add.axm`.
 
-Comparación (Python 3 solo transporte): `python3 interoperability/compare.py independent/tesela/results/cases.jsonl independent/tesela/results/spec.jsonl`. Compilación Rust y comparación pendientes en el Mac del fundador. Aún no es un compilador completo.
+Comparación (Python 3 solo transporte): `python3 interoperability/compare.py independent/tesela/results/cases.jsonl independent/tesela/results/spec.jsonl`. Consulta los registros de CI y auditoría asociados al SHA antes de aceptar el candidato. Aún no es un compilador completo.

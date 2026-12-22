@@ -338,6 +338,10 @@ pub fn build_metadata() -> Value {
             Value::String(env!("AXIOM_BUILD_GIT_HEAD").into()),
         ),
         (
+            "package_version".into(),
+            Value::String(env!("CARGO_PKG_VERSION").into()),
+        ),
+        (
             "source_inventory_sha256".into(),
             Value::String(include_str!(concat!(env!("OUT_DIR"), "/build-inputs.txt")).into()),
         ),
@@ -497,18 +501,54 @@ fn validate_runtime(runtime: &Value) -> R<()> {
     Ok(())
 }
 
+/// Explicit operator declarations. Unknown is never inferred from host observations.
+pub fn unknown_declarations() -> Value {
+    Value::Object(BTreeMap::from([
+        ("processor".into(), Value::String("unknown".into())),
+        ("os".into(), Value::String("unknown".into())),
+        ("environment_type".into(), Value::String("unknown".into())),
+        ("specification".into(), Value::String("unknown".into())),
+    ]))
+}
+
+fn validate_declared(declared: &Value) -> R<()> {
+    if !matches!(declared, Value::Object(fields) if fields.len() == 4) {
+        return Err("invalid operator declaration".into());
+    }
+    for key in ["processor", "os", "specification"] {
+        let value = string(field(declared, key)?)?;
+        if value.is_empty() || value.len() > 256 || value.chars().any(char::is_control) {
+            return Err(format!("invalid declaration: {key}"));
+        }
+    }
+    let kind = string(field(declared, "environment_type")?)?;
+    if !matches!(
+        kind,
+        "physical" | "virtual-machine" | "container" | "ci" | "unknown"
+    ) {
+        return Err("invalid declaration: environment_type".into());
+    }
+    Ok(())
+}
+
 /// Bind exact input and output bytes to a canonical execution manifest.
 /// This establishes content integrity, not that execution actually occurred.
 pub fn bind_execution(manifest: &Value, inputs: &[u8], results: &[u8]) -> R<Value> {
     let schema = string(field(manifest, "schema")?)?;
     if !matches!(
         schema,
-        "execution-preview-1" | "execution-preview-2" | "execution-preview-3"
+        "execution-preview-1"
+            | "execution-preview-2"
+            | "execution-preview-3"
+            | "execution-preview-4"
     ) {
         return Err("unsupported execution manifest".into());
     }
-    if schema == "execution-preview-3" {
+    if matches!(schema, "execution-preview-3" | "execution-preview-4") {
         validate_runtime(field(manifest, "runtime")?)?;
+    }
+    if schema == "execution-preview-4" {
+        validate_declared(field(manifest, "declared")?)?;
     }
     string(field(manifest, "artifact_hash")?)?;
     let raw = crate::axc1::encode(manifest)?;
@@ -654,7 +694,24 @@ pub fn execute_cases(inputs: &[u8]) -> R<Vec<u8>> {
 
 /// Execute the corpus and bind the generated results to the current executable.
 pub fn execute_and_certify(root: &Path, paths: &[&str], inputs: &[u8]) -> R<(Vec<u8>, Vec<u8>)> {
-    let manifest = execution_manifest_with_provenance(root, BTreeMap::new())?;
+    execute_and_certify_declared(root, paths, inputs, unknown_declarations())
+}
+
+/// Create preview-4 evidence with explicit, unauthenticated operator declarations.
+pub fn execute_and_certify_declared(
+    root: &Path,
+    paths: &[&str],
+    inputs: &[u8],
+    declared: Value,
+) -> R<(Vec<u8>, Vec<u8>)> {
+    validate_declared(&declared)?;
+    let Value::Object(declarations) = declared else {
+        return Err("invalid operator declaration".into());
+    };
+    let mut manifest = execution_manifest_with_provenance(root, declarations)?;
+    if let Value::Object(fields) = &mut manifest {
+        fields.insert("schema".into(), Value::String("execution-preview-4".into()));
+    }
     let artifact = std::fs::read(std::env::current_exe().map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let results = execute_cases(inputs)?;
