@@ -379,6 +379,7 @@ pub fn build_metadata() -> Value {
 /// Runtime observations are descriptive, not authenticated.
 fn runtime_environment(root: &Path) -> Value {
     let observed = |value: Option<String>| {
+        let value = value.filter(|s| !s.is_empty());
         Value::Object(BTreeMap::from([
             (
                 "status".into(),
@@ -435,7 +436,10 @@ fn runtime_environment(root: &Path) -> Value {
     };
     let mut environment = BTreeMap::new();
     for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
-        environment.insert(key.into(), observed(std::env::var(key).ok()));
+        let value = std::env::var(key).ok().filter(|s| {
+            matches!(s.as_str(), "C" | "POSIX" | "C.UTF-8" | "UTC" | "Etc/UTC")
+        });
+        environment.insert(key.into(), observed(value));
     }
     Value::Object(BTreeMap::from([
         ("cpu_model".into(), observed(cpu)),
@@ -460,6 +464,39 @@ pub fn execution_manifest_with_provenance(
     Ok(manifest)
 }
 
+fn validate_runtime(runtime: &Value) -> R<()> {
+    let valid_observation = |value: &Value| -> bool {
+        let Value::Object(fields) = value else {
+            return false;
+        };
+        fields.len() == 2
+            && match (fields.get("status"), fields.get("value")) {
+                (Some(Value::String(status)), Some(Value::String(value))) => {
+                    status == "observed" && !value.is_empty()
+                }
+                (Some(Value::String(status)), Some(Value::Null)) => status == "unknown",
+                _ => false,
+            }
+    };
+    if !matches!(runtime, Value::Object(fields) if fields.len() == 4)
+        || string(field(runtime, "scope")?)? != "runtime-observation"
+        || !valid_observation(field(runtime, "cpu_model")?)
+        || !valid_observation(field(runtime, "os_version")?)
+    {
+        return Err("invalid runtime observation".into());
+    }
+    let environment = field(runtime, "environment")?;
+    if !matches!(environment, Value::Object(fields) if fields.len() == 4) {
+        return Err("invalid runtime environment".into());
+    }
+    for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
+        if !valid_observation(field(environment, key)?) {
+            return Err("invalid environment observation".into());
+        }
+    }
+    Ok(())
+}
+
 /// Bind exact input and output bytes to a canonical execution manifest.
 /// This establishes content integrity, not that execution actually occurred.
 pub fn bind_execution(manifest: &Value, inputs: &[u8], results: &[u8]) -> R<Value> {
@@ -469,6 +506,9 @@ pub fn bind_execution(manifest: &Value, inputs: &[u8], results: &[u8]) -> R<Valu
         "execution-preview-1" | "execution-preview-2" | "execution-preview-3"
     ) {
         return Err("unsupported execution manifest".into());
+    }
+    if schema == "execution-preview-3" {
+        validate_runtime(field(manifest, "runtime")?)?;
     }
     string(field(manifest, "artifact_hash")?)?;
     let raw = crate::axc1::encode(manifest)?;
