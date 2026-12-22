@@ -22,6 +22,7 @@ fn evidence_cli_roundtrip_and_tampering() {
     let certify = || {
         Command::new(bin)
             .env("LANG", "C")
+            .env("TZ", "private-test-value")
             .env("AXIOM_TEST_SECRET", "must-not-be-recorded")
             .arg("certify")
             .arg(root)
@@ -117,6 +118,31 @@ fn evidence_cli_roundtrip_and_tampering() {
     };
     assert_eq!(lang["value"], Value::String("C".into()));
     assert!(!String::from_utf8_lossy(&original).contains("must-not-be-recorded"));
+    assert!(!String::from_utf8_lossy(&original).contains("private-test-value"));
+    let Value::Object(tz) = &environment["TZ"] else {
+        panic!("TZ");
+    };
+    assert_eq!(tz["value"], Value::Null);
+    assert_eq!(tz["status"], Value::String("unknown".into()));
+
+    let mut malformed = fields.clone();
+    malformed.remove("runtime");
+    assert!(axiom::evidence::bind_execution(
+        &Value::Object(malformed),
+        input,
+        b""
+    )
+    .is_err());
+    let mut malformed = fields.clone();
+    let mut bad_runtime = runtime.clone();
+    bad_runtime.insert("cpu_model".into(), Value::Null);
+    malformed.insert("runtime".into(), Value::Object(bad_runtime));
+    assert!(axiom::evidence::bind_execution(
+        &Value::Object(malformed),
+        input,
+        b""
+    )
+    .is_err());
     // Verify against a separate source snapshot without modifying the checkout.
     let snapshot = temp.join("snapshot");
     fs::create_dir(&snapshot).unwrap();
