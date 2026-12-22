@@ -80,11 +80,17 @@ fn evidence_cli_roundtrip_and_tampering() {
     assert_eq!(fields["build"], axiom::evidence::build_metadata());
     assert!(fields.contains_key("observed"));
     use axiom::axc1::Value;
-    assert_eq!(fields["schema"], Value::String("execution-preview-3".into()));
+    assert_eq!(
+        fields["schema"],
+        Value::String("execution-preview-3".into())
+    );
     let Value::Object(runtime) = &fields["runtime"] else {
         panic!("runtime");
     };
-    assert_eq!(runtime["scope"], Value::String("runtime-observation".into()));
+    assert_eq!(
+        runtime["scope"],
+        Value::String("runtime-observation".into())
+    );
     for key in ["cpu_model", "os_version"] {
         let Value::Object(observation) = &runtime[key] else {
             panic!("observation");

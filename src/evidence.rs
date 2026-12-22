@@ -382,35 +382,54 @@ fn runtime_environment(root: &Path) -> Value {
         Value::Object(BTreeMap::from([
             (
                 "status".into(),
-                Value::String(if value.is_some() { "observed" } else { "unknown" }.into()),
+                Value::String(
+                    if value.is_some() {
+                        "observed"
+                    } else {
+                        "unknown"
+                    }
+                    .into(),
+                ),
             ),
-            ("value".into(), value.map(Value::String).unwrap_or(Value::Null)),
+            (
+                "value".into(),
+                value.map(Value::String).unwrap_or(Value::Null),
+            ),
         ]))
     };
     let cpu = if cfg!(target_os = "macos") {
-        probe(root, "/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]).ok()
+        probe(
+            root,
+            "/usr/sbin/sysctl",
+            &["-n", "machdep.cpu.brand_string"],
+        )
+        .ok()
     } else if cfg!(target_os = "linux") {
-        std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|text| {
-            text.lines().find_map(|line| {
-                let (key, value) = line.split_once(':')?;
-                if matches!(key.trim(), "model name" | "Hardware") {
-                    Some(value.trim().to_owned())
-                } else {
-                    None
-                }
+        std::fs::read_to_string("/proc/cpuinfo")
+            .ok()
+            .and_then(|text| {
+                text.lines().find_map(|line| {
+                    let (key, value) = line.split_once(':')?;
+                    if matches!(key.trim(), "model name" | "Hardware") {
+                        Some(value.trim().to_owned())
+                    } else {
+                        None
+                    }
+                })
             })
-        })
     } else {
         None
     };
     let os = if cfg!(target_os = "macos") {
         probe(root, "/usr/bin/sw_vers", &["-productVersion"]).ok()
     } else if cfg!(target_os = "linux") {
-        std::fs::read_to_string("/etc/os-release").ok().and_then(|text| {
-            text.lines()
-                .find_map(|line| line.strip_prefix("PRETTY_NAME="))
-                .map(|value| value.trim_matches('"').to_owned())
-        })
+        std::fs::read_to_string("/etc/os-release")
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+                    .map(|value| value.trim_matches('"').to_owned())
+            })
     } else {
         None
     };
