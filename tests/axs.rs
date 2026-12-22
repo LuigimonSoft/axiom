@@ -52,3 +52,30 @@ fn semantic_identity() {
         a.canonical().as_bytes()
     );
 }
+
+#[test]
+fn preview2_identity_reference() {
+    let source = include_str!("../examples/add.axm").replace("add a b", "add b a");
+    let graph = parse(&source).unwrap();
+    let projection = r#"{"effects":[],"inputs":["I64","I64"],"nodes":[{"args":[1,0],"op":"checked.add","type":"Result<I64,ArithmeticError>"}],"schema":"axs-preview-2","unit":"addition"}"#;
+    let structural = "axc1-sha256:4ef714358fe3002385c86e5cb8b2647b551d80de72ec59fd15ec59efba896848";
+    let normalized = "axc1-sha256:7fb5d3a0148c5639dc517a526d6b644bae0fb9c50d18d6b559954b69c546b598";
+    assert_eq!(graph.structural_hash(), structural);
+    assert_eq!(graph.normalized_hash(), normalized);
+    assert_eq!(
+        graph.canonical(),
+        format!(
+            "{{\"graph\":{projection},\"normalized_hash\":\"{normalized}\",\"structural_hash\":\"{structural}\"}}"
+        )
+    );
+}
+
+#[test]
+fn identifier_length_boundary() {
+    let source = include_str!("../examples/add.axm");
+    assert!(parse(&source.replace("addition", &"a".repeat(128))).is_ok());
+    assert_eq!(
+        parse(&source.replace("addition", &"a".repeat(129))).unwrap_err(),
+        "AXS_SYNTAX"
+    );
+}
