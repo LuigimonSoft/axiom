@@ -3,7 +3,7 @@ name: AXIOM CI
 on:
   pull_request:
   push:
-    branches: [master, dev/0.2.1-integrity]
+    branches: [master, dev/0.2.1-integrity, dev/0.2.1-remediation]
   workflow_dispatch:
 
 permissions:
