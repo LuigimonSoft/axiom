@@ -376,6 +376,56 @@ pub fn build_metadata() -> Value {
     ]))
 }
 
+/// Runtime observations are descriptive, not authenticated.
+fn runtime_environment(root: &Path) -> Value {
+    let observed = |value: Option<String>| {
+        Value::Object(BTreeMap::from([
+            (
+                "status".into(),
+                Value::String(if value.is_some() { "observed" } else { "unknown" }.into()),
+            ),
+            ("value".into(), value.map(Value::String).unwrap_or(Value::Null)),
+        ]))
+    };
+    let cpu = if cfg!(target_os = "macos") {
+        probe(root, "/usr/sbin/sysctl", &["-n", "machdep.cpu.brand_string"]).ok()
+    } else if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|text| {
+            text.lines().find_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                if matches!(key.trim(), "model name" | "Hardware") {
+                    Some(value.trim().to_owned())
+                } else {
+                    None
+                }
+            })
+        })
+    } else {
+        None
+    };
+    let os = if cfg!(target_os = "macos") {
+        probe(root, "/usr/bin/sw_vers", &["-productVersion"]).ok()
+    } else if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/etc/os-release").ok().and_then(|text| {
+            text.lines()
+                .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+                .map(|value| value.trim_matches('"').to_owned())
+        })
+    } else {
+        None
+    };
+    let mut environment = BTreeMap::new();
+    for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
+        environment.insert(key.into(), observed(std::env::var(key).ok()));
+    }
+    Value::Object(BTreeMap::from([
+        ("cpu_model".into(), observed(cpu)),
+        ("os_version".into(), observed(os)),
+        ("environment".into(), Value::Object(environment)),
+        ("scope".into(), Value::String("runtime-observation".into())),
+    ]))
+}
+
 /// Extend the execution manifest with explicitly scoped provenance.
 pub fn execution_manifest_with_provenance(
     root: &Path,
@@ -385,7 +435,8 @@ pub fn execution_manifest_with_provenance(
     if let Value::Object(ref mut fields) = manifest {
         fields.insert("observed".into(), observed_provenance(root)?);
         fields.insert("build".into(), build_metadata());
-        fields.insert("schema".into(), Value::String("execution-preview-2".into()));
+        fields.insert("runtime".into(), runtime_environment(root));
+        fields.insert("schema".into(), Value::String("execution-preview-3".into()));
     }
     Ok(manifest)
 }
@@ -394,7 +445,10 @@ pub fn execution_manifest_with_provenance(
 /// This establishes content integrity, not that execution actually occurred.
 pub fn bind_execution(manifest: &Value, inputs: &[u8], results: &[u8]) -> R<Value> {
     let schema = string(field(manifest, "schema")?)?;
-    if !matches!(schema, "execution-preview-1" | "execution-preview-2") {
+    if !matches!(
+        schema,
+        "execution-preview-1" | "execution-preview-2" | "execution-preview-3"
+    ) {
         return Err("unsupported execution manifest".into());
     }
     string(field(manifest, "artifact_hash")?)?;
