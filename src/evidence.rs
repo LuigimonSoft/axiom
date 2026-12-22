@@ -436,9 +436,9 @@ fn runtime_environment(root: &Path) -> Value {
     };
     let mut environment = BTreeMap::new();
     for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
-        let value = std::env::var(key).ok().filter(|s| {
-            matches!(s.as_str(), "C" | "POSIX" | "C.UTF-8" | "UTC" | "Etc/UTC")
-        });
+        let value = std::env::var(key)
+            .ok()
+            .filter(|s| matches!(s.as_str(), "C" | "POSIX" | "C.UTF-8" | "UTC" | "Etc/UTC"));
         environment.insert(key.into(), observed(value));
     }
     Value::Object(BTreeMap::from([
