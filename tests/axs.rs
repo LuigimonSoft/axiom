@@ -54,12 +54,13 @@ fn semantic_identity() {
 }
 
 #[test]
-fn preview2_identity_reference() {
+fn preview3_identity_reference() {
     let source = include_str!("../examples/add.axm").replace("add a b", "add b a");
     let graph = parse(&source).unwrap();
-    let projection = r#"{"effects":[],"inputs":["I64","I64"],"nodes":[{"args":[1,0],"op":"checked.add","type":"Result<I64,ArithmeticError>"}],"schema":"axs-preview-2","unit":"addition"}"#;
-    let structural = "axc1-sha256:4ef714358fe3002385c86e5cb8b2647b551d80de72ec59fd15ec59efba896848";
-    let normalized = "axc1-sha256:7fb5d3a0148c5639dc517a526d6b644bae0fb9c50d18d6b559954b69c546b598";
+    let projection = r#"{"effects":[],"inputs":[{"kind":"I64"},{"kind":"I64"}],"nodes":[{"args":[1,0],"op":"checked.add","type":{"err":{"kind":"ArithmeticError"},"kind":"Result","ok":{"kind":"I64"}}}],"schema":"axs-preview-3","unit":"addition"}"#;
+    let normalized_projection = r#"{"effects":[],"inputs":[{"kind":"I64"},{"kind":"I64"}],"nodes":[{"args":[0,1],"op":"checked.add","type":{"err":{"kind":"ArithmeticError"},"kind":"Result","ok":{"kind":"I64"}}}],"schema":"axs-preview-3"}"#;
+    let structural = axiom::axc1::hash("axs.structural", projection.as_bytes()).unwrap();
+    let normalized = axiom::axc1::hash("axs.normalized", normalized_projection.as_bytes()).unwrap();
     assert_eq!(graph.structural_hash(), structural);
     assert_eq!(graph.normalized_hash(), normalized);
     assert_eq!(

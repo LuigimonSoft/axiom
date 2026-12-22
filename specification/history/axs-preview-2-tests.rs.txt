@@ -1,0 +1,81 @@
+use axiom::{axs::parse, wire::eval};
+#[test]
+fn graph() {
+    let g = parse(include_str!("../examples/add.axm")).unwrap();
+    assert_eq!(g.run(12, 4), Ok(16));
+    assert!(g.run(i64::MAX, 1).is_err());
+    assert!(parse("unit broken").is_err());
+    assert!(parse(&include_str!("../examples/add.axm").replace("add a b", "add a c")).is_err());
+}
+#[test]
+fn wire_errors() {
+    for s in ["-0", "+1", "01", "１２３", "", "1\n"] {
+        assert_eq!(eval("parse", s, ""), Err("bad_literal"));
+    }
+    assert_eq!(
+        eval("parse", "9223372036854775808", ""),
+        Err("out_of_range")
+    );
+    assert_eq!(eval("div", "-9223372036854775808", "-1"), Err("overflow"));
+    assert_eq!(eval("mul", "-1", "-9223372036854775808"), Err("overflow"));
+    assert_eq!(eval("bad", "x", "x"), Err("bad_op"));
+}
+
+#[test]
+fn semantic_identity() {
+    let source = include_str!("../examples/add.axm");
+    let a = parse(source).unwrap();
+    let b = parse(&source.replace("add a b", "add b a")).unwrap();
+    assert_ne!(a.structural_hash(), b.structural_hash());
+    assert_eq!(a.normalized_hash(), b.normalized_hash());
+    for op in ["mul", "sub", "div"] {
+        let left = parse(&source.replace("add a b", &format!("{op} a b"))).unwrap();
+        let right = parse(&source.replace("add a b", &format!("{op} b a"))).unwrap();
+        assert_ne!(left.structural_hash(), right.structural_hash());
+        assert_eq!(
+            left.normalized_hash() == right.normalized_hash(),
+            op == "mul"
+        );
+    }
+    let renamed = parse(&format!(
+        "unit renamed\n{}",
+        source.split_once('\n').unwrap().1
+    ))
+    .unwrap();
+    assert_ne!(a.structural_hash(), renamed.structural_hash());
+    assert_eq!(a.normalized_hash(), renamed.normalized_hash());
+    let roundtrip = parse(&a.print()).unwrap();
+    assert_eq!(a.canonical(), roundtrip.canonical());
+    assert_eq!(a.print(), roundtrip.print());
+    assert_eq!(
+        axiom::axc1::canonicalize(a.canonical().as_bytes()).unwrap(),
+        a.canonical().as_bytes()
+    );
+}
+
+#[test]
+fn preview2_identity_reference() {
+    let source = include_str!("../examples/add.axm").replace("add a b", "add b a");
+    let graph = parse(&source).unwrap();
+    let projection = r#"{"effects":[],"inputs":["I64","I64"],"nodes":[{"args":[1,0],"op":"checked.add","type":"Result<I64,ArithmeticError>"}],"schema":"axs-preview-2","unit":"addition"}"#;
+    let structural = "axc1-sha256:4ef714358fe3002385c86e5cb8b2647b551d80de72ec59fd15ec59efba896848";
+    let normalized = "axc1-sha256:7fb5d3a0148c5639dc517a526d6b644bae0fb9c50d18d6b559954b69c546b598";
+    assert_eq!(graph.structural_hash(), structural);
+    assert_eq!(graph.normalized_hash(), normalized);
+    assert_eq!(
+        graph.canonical(),
+        format!(
+            "{{\"graph\":{projection},\"normalized_hash\":\"{normalized}\",\"structural_hash\":\"{structural}\"}}"
+        )
+    );
+}
+
+#[test]
+fn identifier_length_boundary() {
+    let source = include_str!("../examples/add.axm");
+    assert!(parse(&source.replace("addition", &"a".repeat(128))).is_ok());
+    assert_eq!(
+        parse(&source.replace("addition", &"a".repeat(129))).unwrap_err(),
+        "AXS_SYNTAX"
+    );
+}

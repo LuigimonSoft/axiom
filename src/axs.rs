@@ -35,6 +35,18 @@ pub enum Type {
     ResultI64ArithmeticError,
 }
 
+impl Type {
+    pub fn canonical_json(self) -> &'static str {
+        match self {
+            Self::I64 => r#"{"kind":"I64"}"#,
+            Self::ArithmeticError => r#"{"kind":"ArithmeticError"}"#,
+            Self::ResultI64ArithmeticError => {
+                r#"{"err":{"kind":"ArithmeticError"},"kind":"Result","ok":{"kind":"I64"}}"#
+            }
+        }
+    }
+}
+
 fn identifier(s: &str) -> bool {
     if s.len() > 128
         || matches!(
@@ -142,10 +154,13 @@ impl Graph {
             format!(",\"unit\":\"{}\"", self.name)
         };
         format!(
-            "{{\"effects\":[],\"inputs\":[\"I64\",\"I64\"],\"nodes\":[{{\"args\":[{},{}],\"op\":\"{}\",\"type\":\"Result<I64,ArithmeticError>\"}}],\"schema\":\"axs-preview-2\"{unit}}}",
+            "{{\"effects\":[],\"inputs\":[{},{}],\"nodes\":[{{\"args\":[{},{}],\"op\":\"{}\",\"type\":{}}}],\"schema\":\"axs-preview-3\"{unit}}}",
+            self.input_types()[0].canonical_json(),
+            self.input_types()[1].canonical_json(),
             operands[0].index(),
             operands[1].index(),
-            self.op_name()
+            self.op_name(),
+            self.output_type().canonical_json()
         )
     }
 
