@@ -172,9 +172,28 @@ pub fn verify_cross(root: &Path, raw: &[u8]) -> R<Report> {
                     }
                 }
             }
-            string(field(case, "op")?)?;
-            string(field(case, "a")?)?;
-            if outcome(&left[key])? != outcome(&right[key])? {
+            let op = string(field(case, "op")?)?;
+            let a = string(field(case, "a")?)?;
+            let b = match case {
+                Value::Object(fields) => fields.get("b").map(string).transpose()?.unwrap_or(""),
+                _ => return Err("expected case object".into()),
+            };
+            let actual_left = outcome(&left[key])?;
+            let actual_right = outcome(&right[key])?;
+            // Agreement is necessary but not sufficient: a forged, internally
+            // consistent bundle must not turn wrong arithmetic into evidence.
+            // Keep the two participant checks independent of their agreement.
+            let expected = match crate::wire::eval(op, a, b) {
+                Ok(value) => ("ok", value.to_string()),
+                Err(error) => ("err", error.to_owned()),
+            };
+            if actual_left != (expected.0, expected.1.as_str()) {
+                return Err(format!("arithmetic mismatch: {id}: left row {key}"));
+            }
+            if actual_right != (expected.0, expected.1.as_str()) {
+                return Err(format!("arithmetic mismatch: {id}: right row {key}"));
+            }
+            if actual_left != actual_right {
                 divergences += 1;
             }
         }
