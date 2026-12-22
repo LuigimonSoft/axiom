@@ -46,3 +46,48 @@ fn canonical_literals_and_priority() {
         assert_eq!(String::from_utf8(output.stderr).unwrap().trim(), expected);
     }
 }
+
+fn wire_input(input: &str) -> std::process::Output {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_axiom"))
+        .arg("wire")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn wire_lowercase_hex_and_clean_rejection() {
+    let valid = wire_input("6d756c\t2d31\t32\n");
+    assert_eq!(valid.status.code(), Some(0));
+    assert_eq!(valid.stdout, b"ok\t-2\n");
+    assert!(valid.stderr.is_empty());
+
+    for input in [
+        "6D756C\t31\t32\n",
+        "6D756c\t31\t32\n",
+        "6d756C\t31\t32\n",
+        "6d756c\t2D31\t32\n",
+        "6d756\t31\t32\n",
+        "6d756c\t3\t32\n",
+        "6d756c\t31\t3\n",
+        "6d756c\tgg\t32\n",
+        "6d756c\tff\t32\n",
+    ] {
+        let output = wire_input(input);
+        assert_eq!(output.status.code(), Some(2), "{input:?}");
+        assert!(output.stdout.is_empty(), "{input:?}");
+        assert_eq!(output.stderr, b"invalid hex UTF-8\n", "{input:?}");
+    }
+}
