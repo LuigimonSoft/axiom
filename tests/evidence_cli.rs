@@ -21,6 +21,8 @@ fn evidence_cli_roundtrip_and_tampering() {
     fs::write(&cases, input).unwrap();
     let certify = || {
         Command::new(bin)
+            .env("LANG", "C")
+            .env("AXIOM_TEST_SECRET", "must-not-be-recorded")
             .arg("certify")
             .arg(root)
             .arg(&cases)
@@ -77,6 +79,38 @@ fn evidence_cli_roundtrip_and_tampering() {
     };
     assert_eq!(fields["build"], axiom::evidence::build_metadata());
     assert!(fields.contains_key("observed"));
+    use axiom::axc1::Value;
+    assert_eq!(fields["schema"], Value::String("execution-preview-3".into()));
+    let Value::Object(runtime) = &fields["runtime"] else {
+        panic!("runtime");
+    };
+    assert_eq!(runtime["scope"], Value::String("runtime-observation".into()));
+    for key in ["cpu_model", "os_version"] {
+        let Value::Object(observation) = &runtime[key] else {
+            panic!("observation");
+        };
+        match &observation["status"] {
+            Value::String(status) if status == "observed" => {
+                assert!(matches!(&observation["value"], Value::String(s) if !s.is_empty()));
+            }
+            Value::String(status) if status == "unknown" => {
+                assert_eq!(observation["value"], Value::Null);
+            }
+            _ => panic!("invalid observation status"),
+        }
+    }
+    let Value::Object(environment) = &runtime["environment"] else {
+        panic!("environment");
+    };
+    assert_eq!(
+        environment.keys().map(String::as_str).collect::<Vec<_>>(),
+        vec!["LANG", "LC_ALL", "LC_CTYPE", "TZ"]
+    );
+    let Value::Object(lang) = &environment["LANG"] else {
+        panic!("LANG");
+    };
+    assert_eq!(lang["value"], Value::String("C".into()));
+    assert!(!String::from_utf8_lossy(&original).contains("must-not-be-recorded"));
     // Verify against a separate source snapshot without modifying the checkout.
     let snapshot = temp.join("snapshot");
     fs::create_dir(&snapshot).unwrap();
