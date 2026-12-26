@@ -53,3 +53,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: F07 incorpora vectores públicos Tesela rev1.2 originales en tests/fixtures/tesela, licencia Apache-2.0 y atribución, commit 8f9ff65cdff1bf8bfb3a50a79a496dd7cf085c35. 61 vectores de codificación y 7 hashes en cargo test ordinario, SHA-256 comprobado por test; conformidad externa y cross-evidence obligatorias intactas. CI 51903473652 success en ambas plataformas. No se incorporó archivo de reproducción de auditoría. No afirmar eliminación de mutantes sin campaña. Lineage sigue propuesta.
 
 - 2026-12-26: CI 51903473652 success en Ubuntu y macOS, checkpoint 8f9ff65. F07 vectores de referencia integrados y validados, pendiente medición de mutantes y auditoría independiente.
+
+- 2026-12-26: campaña CI AXC1 de tres mutaciones de salida canónica en b8d26c590010b9b4222e2b1588a9790f5a705c6b. Copia temporal, baseline antes/después, exige fallo de aserción del test bundled_tesela_vectors, no compilación fallida. CI pendiente. No confundir estos tres mutantes propios con denominador Tesela v2 ni afirmar campaña integral completa. Último verde 8f9ff65.
