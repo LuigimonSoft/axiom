@@ -87,3 +87,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: 70512a7 CI 51964695000 success Ubuntu/macOS; tres hashes de binding validados. Matriz reconciliada y puerta de revisión integral explicitada: siete supervivientes reales Tesela y cinco redundantes requieren revisión independiente, lineage diferido y M4 final pendientes. 25 mutantes propios, sin cierre ni freeze. Evitar campañas triviales adicionales.
 
 - 2026-12-26: HEAD 70512a7 verificado, PR1 abierto draft sin merge y head original. Solicitud de segunda auditoría docs/audits/tesela-audit-002-review-request.md creada en 99130bac, no enviada. Candidato propuesto para congelación, M4 y revisión independiente pendientes.
+
+- 2026-12-26: Luis autorizó continuar hasta intervención M4. Se fija 70512a73f81bad68b1f1e05f326ca1ad0a042f19 como candidato de validación física; no tag/release/merge. No modificar candidato durante validación. Evidencia física y auditoría independiente pendientes.
