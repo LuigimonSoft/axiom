@@ -2,6 +2,8 @@
 
 **Registro de continuidad, 2026-12-22 — Nexo. No es dictamen independiente ni aprobación de publicación.**
 
+**Checkpoint vigente (2026-12-26):** `70512a73f81bad68b1f1e05f326ca1ad0a042f19`, CI [51964695000](https://github.com/LuigimonSoft/axiom/actions/runs/51964695000), success en Ubuntu y macOS. Los checkpoints anteriores son históricos.
+
 - Candidato auditado: `49c59209dd999eb9e21fd2138460c98476d6e593`, dev/0.2.1-integrity; PR #1 abierto en borrador.
 - Trabajo: dev/0.2.1-remediation.
 - SHA anterior validado: [f3e788b](https://github.com/LuigimonSoft/axiom/commit/f3e788b000d072746078a03b9c590a56a266cf03), [CI #162](https://github.com/LuigimonSoft/axiom/actions/runs/50979566651), Ubuntu y macOS completos.
@@ -17,7 +19,7 @@
 | F-03 | Vectores AXS, dominios y borde 128/129 | Implementado, CI #162 |
 | F-05 | Regresión de revisión de codificación | Implementado, CI #162 |
 | F-06 | Cargo.toml/lock 0.2.1, CLI --version, build.package_version | Implementado 8461ba7; no es release |
-| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | 68 vectores Tesela incluidos en cargo test desde 8f9ff65, CI 51903473652 PASS; cobertura de mutaciones aún no medida; conformidad externa obligatoria |
+| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | 68 vectores Tesela incluidos en cargo test desde 8f9ff65, CI 51903473652 PASS; 3 mutantes propios de salida canónica detectados; conformidad externa obligatoria |
 | F-08 | README en ambos idiomas corregidos | Implementado 8461ba7 |
 | F-09 | git_dirty embebido compara inventario fijo de compilación con blobs HEAD; null si indeterminado. No representa todo el árbol | Implementado 72ec0e9, CI #164 PASS, incluida caché |
 | F-10 | Regresión unitaria defensiva de confinamiento de inventario con ficheros sintéticos temporales | Añadida 72ec0e9 y CI #164 PASS; no cambia política de rutas |
@@ -50,12 +52,12 @@ El workflow completo finalizó success para 72ec0e94c842591b671b25daf8d308960f6c
 
 | Grupo | Regresión disponible | Estado de nueva campaña |
 |---|---|---|
-| Aritmética | Oráculo i128 independiente, 19044 comparaciones por ejecución; batería existente | No se afirma nueva campaña integral |
+| Aritmética | Oráculo i128 independiente, 19044 comparaciones por ejecución; batería existente | 13/13 mutantes aritméticos en CI; no se afirma campaña integral |
 | AXC1 | Gramática, límites, Unicode, orden, profundidad, hashes y conformidad externa | 3/3 mutantes propios de salida canónica detectados en CI 51905061857; campaña integral pendiente |
-| Wire | F02/F04, hex estricto y rechazo limpio | Pendiente revalidación dirigida |
+| Wire | F02/F04, hex estricto y rechazo limpio | 3/3 mutantes de representación Wire detectados |
 | AXS | F03/C1, hashes de referencia, tipos, límites y normalización | 3/3 mutantes propios de proyección detectados; revisión Tesela pendiente |
 | Evidencia | F01/F05/F10, replay, revisión y confinamiento; C2 observaciones | Pendiente revalidación dirigida |
-| Build | F06/F09, versión e inventario fijo; caché en CI | Pendiente revisión independiente |
+| Build | F06/F09, versión e inventario fijo; caché en CI | 3/3 mutantes de etiquetas descriptivas detectados; revisión independiente pendiente |
 
 Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificadores y denominadores originales de Tesela v2 al comparar; no combinar pruebas repetidas por plataforma como mutantes únicos. No publicar implementaciones de mutantes de auditoría sin revisión de divulgación. La campaña integral permanece abierta.
 
@@ -78,3 +80,7 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: checkpoint 7922e66d60dcc55fead5672a7b63a000df13c56c CI 51910604276 success Ubuntu/macOS. Cinco campañas obligatorias: 13 aritmética + 3 AXC1 + 3 AXS + 3 Wire + 3 procedencia = 25 distintos por plataforma. No cierre Tesela ni autenticidad acreditada. Pendiente cobertura de evidencia y revisión independiente.
 
 - 2026-12-26: 7aceb8d CI 51917296194 success Ubuntu/macOS. 70512a73f81bad68b1f1e05f326ca1ad0a042f19 añade tres hashes de referencia calculados con Python hashlib independiente de Rust, framing axc/1 NUL dominio NUL longitud u64be bytes. CI pendiente, 25 mutantes confirmados. Sin cambio productivo ni auditoría externa.
+
+## Puerta de revisión integral
+
+CI 51964695000 valida el fixture de tres hashes de binding. 25 mutantes propios distintos confirmados por plataforma. No ampliar el contador con escenarios ordinarios ni equipararlo a los 36 mutantes de Tesela v2. Brechas abiertas: reejecución independiente de los siete supervivientes reales, clasificación de cinco redundantes, revisión C1/C2/C3 y F01–F10, discrepancia RFC de lineage_id diferido, límites de procedencia y replay, y M4 del SHA finalmente congelado. La revisión debe mantener el denominador original y distinguir no ejecutado, detectado, superviviente y redundante justificado. No declarar cierre integral por CI verde. No se requiere añadir mutantes triviales para aumentar el contador.
