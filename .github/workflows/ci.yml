@@ -529,6 +529,62 @@ jobs:
           print("PASS AXS projection campaign: 3/3; baseline restored")
           PY
 
+      - name: Wire response mutation campaign (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess, tempfile
+          root = pathlib.Path.cwd()
+          source = root / "src/wire.rs"
+          original = source.read_bytes()
+          mutants = [
+              ("success-label", r'writeln!(out, "ok\t{v}")', r'writeln!(out, "success\t{v}")'),
+              ("error-label", r'writeln!(out, "err\t{e}")', r'writeln!(out, "error\t{e}")'),
+              ("response-separator", r'writeln!(out, "ok\t{v}")', r'writeln!(out, "ok {v}")'),
+          ]
+          test = "wire_batch_response_contract"
+          def run(checkout, target):
+              return subprocess.run(
+                  ["cargo", "+1.85.1", "test", "--locked", "--offline",
+                   "--target-dir", str(target), "--test", "cli", test, "--", "--exact"],
+                  cwd=checkout, capture_output=True, text=True, timeout=180)
+          with tempfile.TemporaryDirectory() as tmp:
+              work = pathlib.Path(tmp)
+              checkout = work / "checkout"
+              checkout.mkdir()
+              for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                  shutil.copyfile(root / name, checkout / name)
+              for name in ("src", "tests", "examples"):
+                  shutil.copytree(root / name, checkout / name)
+              target = work / "target"
+              local = checkout / "src/wire.rs"
+              baseline = run(checkout, target)
+              if baseline.returncode != 0 or "1 passed; 0 failed" not in baseline.stdout:
+                  raise RuntimeError(baseline.stdout + baseline.stderr)
+              for name, old, new in mutants:
+                  text = original.decode()
+                  if text.count(old) != 1:
+                      raise RuntimeError(f"mutation anchor mismatch: {name}")
+                  local.write_text(text.replace(old, new))
+                  result = run(checkout, target)
+                  if (result.returncode != 101
+                          or f"test {test} ... FAILED" not in result.stdout
+                          or "0 passed; 1 failed" not in result.stdout
+                          or "assertion" not in result.stdout):
+                      raise RuntimeError(f"mutation not detected: {name}\n"
+                                         + result.stdout + result.stderr)
+                  print(f"PASS Wire response mutant detected: {name}", flush=True)
+              local.write_bytes(original)
+              final = run(checkout, target)
+              if final.returncode != 0 or "1 passed; 0 failed" not in final.stdout:
+                  raise RuntimeError(final.stdout + final.stderr)
+          if source.read_bytes() != original:
+              raise RuntimeError("original source changed")
+          print("PASS Wire response campaign: 3/3; baseline restored")
+          PY
+
       - name: Minimum supported Rust version (mandatory)
         working-directory: axiom
         shell: bash
