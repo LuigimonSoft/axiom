@@ -49,3 +49,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: gate obligatorio MSRV Rust 1.70.0 en ambos sistemas, commit 6eeaa4bfdb41a68b7e206c2ccdb45dbb57db2762. Ejecuta cargo test --locked y conformidad Tesela explícita en target/msrv. CI 51902663332 success; paso MSRV confirmado success en ambos trabajos. Si falla, diagnosticar antes de decidir cambios de dependencias o MSRV. Campaña integral de mutaciones sigue pendiente.
 
 - 2026-12-26: checkpoint 6eeaa4b, CI 51902663332 success, gate MSRV 1.70.0 success en Ubuntu 24.04 y macOS 15. No implica validación universal ni auditoría independiente. Campaña integral de mutaciones pendiente.
+
+- 2026-12-26: F07 incorpora vectores públicos Tesela rev1.2 originales en tests/fixtures/tesela, licencia Apache-2.0 y atribución, commit 8f9ff65cdff1bf8bfb3a50a79a496dd7cf085c35. 61 vectores de codificación y 7 hashes en cargo test ordinario, SHA-256 comprobado por test; conformidad externa y cross-evidence obligatorias intactas. CI pendiente, último verde 6eeaa4b. No se incorporó archivo de reproducción de auditoría. No afirmar eliminación de mutantes sin campaña. Lineage sigue propuesta.
