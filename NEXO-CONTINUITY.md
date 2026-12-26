@@ -79,3 +79,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: 7922e66d60dcc55fead5672a7b63a000df13c56c añade campaña obligatoria de tres mutantes de etiquetas descriptivas de procedencia, anchors únicos verificados, copia temporal, baseline antes/después, exige fallo de aserción build_provenance_scope_contract. CI pendiente; último verde d5809ab, 22 confirmados + 3 pendientes. No modifica producción ni acredita autenticidad. Revisión independiente pendiente.
 
 - 2026-12-26: checkpoint 7922e66d60dcc55fead5672a7b63a000df13c56c CI 51910604276 success Ubuntu/macOS. Cinco campañas obligatorias: 13 aritmética + 3 AXC1 + 3 AXS + 3 Wire + 3 procedencia = 25 distintos por plataforma. No cierre Tesela ni autenticidad acreditada. Pendiente cobertura de evidencia y revisión independiente.
+
+- 2026-12-26: 7aceb8dd34c86265c4a76b27c5fc33c9e3f50a4e añade execution_binding_reference_contract, cinco campos, dominios y bytes exactos de fixture preview1. Usa hash AXC1 de producción, no oráculo criptográfico independiente. CI pendiente; último verde 7922e66, 25 mutantes confirmados. No cambio de producción ni nueva detección acreditada.
