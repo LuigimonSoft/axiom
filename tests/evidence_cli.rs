@@ -294,6 +294,9 @@ fn build_provenance_scope_contract() {
         "opt_level",
         "debug",
     ] {
-        assert!(matches!(&build[key], Value::String(s) if !s.is_empty()), "{key}");
+        assert!(
+            matches!(&build[key], Value::String(s) if !s.is_empty()),
+            "{key}"
+        );
     }
 }
