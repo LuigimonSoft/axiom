@@ -14,17 +14,17 @@ Actúa como Nexo, colaborador técnico de Luis en AXIOM. Lee este archivo, AGENT
 - Actualizar este documento tras cada hito significativo (commit validado, cambio de contrato, auditoría, congelación o decisión de Luis), en la conversación activa. Registrar SHA, evidencia, límites y siguiente paso. No afirmar trabajo en segundo plano.
 
 ## Estado comprobado
-- Último commit de remediación validado por CI: 74f5ffc9268152723d16405d362ab5f288408535. CI 51897883070, completed/success, comprobado mediante GitHub.
+- Último commit de remediación validado por CI: 25565002da1ebd82b16f63a84fe492f6cd7e9795. CI 51900241954, completed/success, comprobado mediante GitHub. Checkpoint anterior 74f5ffc, CI 51897883070.
 - Cambio: tests/axc1.rs, local_json_grammar_and_canonical_bytes, gramática, escapes, orden, idempotencia y distinción Unicode. F07 sigue abierto.
 - Checkpoint físico anterior: f655d1be053090b4d92c1aeb7dc149c6b94cbe51, CI 51034495892 exitoso. Luis aportó registros de pruebas debug/release, conformidad Tesela y verificación nativa. 28 ejecuciones de pruebas por perfil, 56 total según registros. Evidencias privadas; no adjuntar aquí. Certificación preliminar, no atestación de hardware. No afirmar comprobación independiente de bytes sin ejecutarla y documentarla.
 - C1: tipos Rust estructurados, AXS preview-3, golden hashes. C3/F01: replay aritmético de ambos participantes. F02/F04: rechazo hex estricto y salida limpia. F03: vectores identidad y límites. F05: rechazo revisión no soportada. F06: versión 0.2.1 y metadatos. F07: vectores locales ampliados, conformidad externa obligatoria CI. F08: README corregido. F09: dirty limitado al inventario fijo de compilación. F10: prueba defensiva de confinamiento de fuentes. Todos sujetos a revisión independiente; no declarar cierre global.
-- C2: execution-preview-4, declaración explícita de operador y observaciones CPU/OS/entorno. Coherencia implementada en 790265514b7cb01f36ab6b59b2e3849b6fd6462b, con 36 comprobaciones de regresión; especificación actualizada en 25565002da1ebd82b16f63a84fe492f6cd7e9795. CI pendiente. Preview-3/4 rechazan observaciones externas fuera de la lista permitida; preview-1/2 no cambian.
+- C2: execution-preview-4, declaración explícita de operador y observaciones CPU/OS/entorno. Coherencia implementada en 790265514b7cb01f36ab6b59b2e3849b6fd6462b, con 36 comprobaciones de regresión; especificación actualizada en 25565002da1ebd82b16f63a84fe492f6cd7e9795. CI 51900241954 exitoso. Preview-3/4 rechazan observaciones externas fuera de la lista permitida; preview-1/2 no cambian.
 - lineage_id: propuesta specification/lineage-identity-proposal.md, no implementación ni decisión final de alcance.
 - Tesela referencia fija 5c096a057c50f55f3dd9b3db36353860b29a0000; AXC1 rev1.2. Rust CI 1.85.1. MSRV 1.70 no confirmado.
 - Auditoría Tesela original CONDITIONAL PASS, candidato 49c59209dd999eb9e21fd2138460c98476d6e593. Consultar docs/audits/tesela-audit-001-remediation-2026-12-22.md y recepción original.
 
 ## Siguiente paso
-1. Comprobar CI del commit 25565002da1ebd82b16f63a84fe492f6cd7e9795; corregir cualquier fallo antes de continuar. C2 aún sujeto a auditoría independiente.
+1. CI de 2556500 confirmado exitoso. C2 aún sujeto a auditoría independiente; continuar con cobertura F07 y revisión de mutaciones.
 2. Completar cobertura local AXC1 y mutaciones defensivas por módulo; actualizar matriz F01–F10/C1–C3. Revisar MSRV y alcance lineage_id con Luis cuando corresponda.
 3. Congelar candidato exacto con CI verde, campaña física completa M4, segunda auditoría Tesela y aprobación explícita de Luis antes de publicación. No pedir repetir M4 preliminar sin motivo.
 
@@ -37,3 +37,5 @@ AXIOM es lenguaje generalista AI-first, grafo tipado, semántica explícita, evi
 Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 
 - 2026-12-26: C2 implementado y documentado; CI pendiente, último checkpoint verde sigue siendo 74f5ffc.
+
+- 2026-12-26: CI 51900241954 confirmado completed/success; nuevo checkpoint verde 2556500.
