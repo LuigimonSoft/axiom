@@ -291,3 +291,31 @@ fn local_json_grammar_and_canonical_bytes() {
         canonicalize(br#""e\u0301""#).unwrap()
     );
 }
+
+#[test]
+fn local_encoder_contract() {
+    use axiom::axc1::encode;
+    use std::collections::BTreeMap;
+
+    for value in [i64::MIN, -9007199254740993, 9007199254740993, i64::MAX] {
+        assert!(encode(&Value::Int(value)).is_err());
+    }
+    for value in [-9007199254740992i64, -1, 0, 1, 9007199254740992] {
+        let bytes = encode(&Value::Int(value)).unwrap();
+        assert_eq!(bytes, value.to_string().as_bytes());
+        assert_eq!(decode(&bytes).unwrap(), Value::Int(value));
+    }
+    let mut value = Value::Null;
+    for _ in 0..64 {
+        value = Value::Object(BTreeMap::from([("a".into(), value)]));
+    }
+    let expected = format!("{}null{}", "{\"a\":".repeat(64), "}".repeat(64));
+    assert_eq!(encode(&value).unwrap(), expected.as_bytes());
+    assert_eq!(canonicalize(expected.as_bytes()).unwrap(), expected.as_bytes());
+    assert!(encode(&Value::Object(BTreeMap::from([("a".into(), value)]))).is_err());
+
+    let value = Value::String("\u{7f}\u{2028}\u{2029}😀".into());
+    let expected = "\"\u{7f}\u{2028}\u{2029}😀\"";
+    assert_eq!(encode(&value).unwrap(), expected.as_bytes());
+    assert_eq!(decode(expected.as_bytes()).unwrap(), value);
+}
