@@ -91,3 +91,28 @@ fn wire_lowercase_hex_and_clean_rejection() {
         assert_eq!(output.stderr, b"invalid hex UTF-8\n", "{input:?}");
     }
 }
+
+#[test]
+fn wire_batch_response_contract() {
+    let output = wire_input(concat!(
+        "616464\t32\t33\n",
+        "737562\t32\t33\n",
+        "646976\t31\t30\n",
+        "7061727365\t30\t\n",
+        "756e6b6e6f776e\t31\t32\n",
+        "616464\t3031\t32\n",
+    ));
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        output.stdout,
+        b"ok\t5\nok\t-1\nerr\tdiv_zero\nok\t0\nerr\tbad_op\nerr\tbad_literal\n"
+    );
+    assert!(output.stderr.is_empty());
+
+    for input in ["\n", "616464\t31\n", "616464\t31\t32\t33\n"] {
+        let output = wire_input(input);
+        assert_eq!(output.status.code(), Some(2), "{input:?}");
+        assert!(output.stdout.is_empty(), "{input:?}");
+        assert_eq!(output.stderr, b"expected three hex fields\n", "{input:?}");
+    }
+}
