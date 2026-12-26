@@ -39,3 +39,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: C2 implementado y documentado; CI pendiente, último checkpoint verde sigue siendo 74f5ffc.
 
 - 2026-12-26: CI 51900241954 confirmado completed/success; nuevo checkpoint verde 2556500.
+
+- 2026-12-26: F07 ampliado en 7225b842dd0ef5f60d779cbba57393ae05faaeaf, tests/axc1.rs local_encoder_contract: límites de enteros, profundidad de objetos y Unicode. CI pendiente; comprobar antes de continuar. Último checkpoint verde 2556500. No se ha ejecutado una campaña ampliada de mutaciones.
