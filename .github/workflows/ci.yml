@@ -413,6 +413,63 @@ jobs:
         working-directory: axiom
         run: python3 scripts/verify_dependency_archives.py
 
+      - name: AXC1 canonical output mutation campaign (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess, tempfile
+          root = pathlib.Path.cwd()
+          mutants = [
+              ("canonical-uppercase-escape", r'write!(out, "\\u{:04x}",', r'write!(out, "\\u{:04X}",'),
+              ("canonical-escaped-slash", """            _ => out.push(c),""",
+               """            '/' => out.push_str("\\\\/"),\n            _ => out.push(c),"""),
+              ("canonical-long-tab", r"""'\t' => out.push_str("\\t"),""",
+               r"""'\t' => out.push_str("\\u0009"),"""),
+          ]
+          def run(checkout, target):
+              return subprocess.run(
+                  ["cargo", "+1.85.1", "test", "--locked", "--offline",
+                   "--target-dir", str(target), "--test", "axc1",
+                   "bundled_tesela_vectors", "--", "--exact"],
+                  cwd=checkout, capture_output=True, text=True, timeout=180)
+          source = root / "src/axc1.rs"
+          original = source.read_bytes()
+          with tempfile.TemporaryDirectory() as tmp:
+              work = pathlib.Path(tmp)
+              checkout = work / "checkout"
+              checkout.mkdir()
+              for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                  shutil.copyfile(root / name, checkout / name)
+              shutil.copytree(root / "src", checkout / "src")
+              shutil.copytree(root / "tests", checkout / "tests")
+              target = work / "target"
+              baseline = run(checkout, target)
+              if baseline.returncode != 0 or "1 passed; 0 failed" not in baseline.stdout:
+                  raise RuntimeError(baseline.stdout + baseline.stderr)
+              for name, old, new in mutants:
+                  text = original.decode()
+                  if text.count(old) != 1:
+                      raise RuntimeError(f"mutation anchor mismatch: {name}")
+                  (checkout / "src/axc1.rs").write_text(text.replace(old, new))
+                  result = run(checkout, target)
+                  if (result.returncode != 101
+                          or "test bundled_tesela_vectors ... FAILED" not in result.stdout
+                          or "0 passed; 1 failed" not in result.stdout
+                          or "assertion" not in result.stdout):
+                      raise RuntimeError(f"mutation not detected by assertion: {name}\n"
+                                         + result.stdout + result.stderr)
+                  print(f"PASS canonical output mutant detected: {name}", flush=True)
+              (checkout / "src/axc1.rs").write_bytes(original)
+              final = run(checkout, target)
+              if final.returncode != 0 or "1 passed; 0 failed" not in final.stdout:
+                  raise RuntimeError(final.stdout + final.stderr)
+          if source.read_bytes() != original:
+              raise RuntimeError("original source changed")
+          print("PASS AXC1 canonical output campaign: 3/3; baseline restored")
+          PY
+
       - name: Minimum supported Rust version (mandatory)
         working-directory: axiom
         shell: bash
