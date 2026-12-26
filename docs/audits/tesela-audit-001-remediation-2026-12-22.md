@@ -58,3 +58,5 @@ El workflow completo finalizó success para 72ec0e94c842591b671b25daf8d308960f6c
 | Build | F06/F09, versión e inventario fijo; caché en CI | Pendiente revisión independiente |
 
 Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificadores y denominadores originales de Tesela v2 al comparar; no combinar pruebas repetidas por plataforma como mutantes únicos. No publicar implementaciones de mutantes de auditoría sin revisión de divulgación. La campaña integral permanece abierta.
+
+- 2026-12-26: checkpoint 6eeaa4b, CI 51902663332 success, gate MSRV 1.70.0 success en Ubuntu 24.04 y macOS 15. No implica validación universal ni auditoría independiente. Campaña integral de mutaciones pendiente.
