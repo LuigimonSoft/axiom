@@ -316,6 +316,23 @@ fn execution_binding_reference_contract() {
     assert_eq!(binding.len(), 5);
     assert_eq!(binding["schema"], Value::String("binding-preview-1".into()));
     assert_eq!(binding["manifest"], manifest);
+    // Reference digests computed independently with Python hashlib and AXC1 framing.
+    for (key, expected) in [
+        (
+            "manifest_hash",
+            "axc1-sha256:43a53c20b91f18955672a97ec1db267fcf567281a1bea04bccf8cafec188b4f0",
+        ),
+        (
+            "inputs_hash",
+            "axc1-sha256:174e470292395c1617e355648bad4a7e7033a91af1cd7e32d96211f6cb6232ac",
+        ),
+        (
+            "results_hash",
+            "axc1-sha256:9fd2a611bda355cd8351c09ba5810c364e39a2f47a603cab7e5bb91a272f3327",
+        ),
+    ] {
+        assert_eq!(binding[key], Value::String(expected.into()), "{key}");
+    }
     for (key, domain, bytes) in [
         ("manifest_hash", "execution", raw.as_slice()),
         ("inputs_hash", "file", inputs.as_slice()),
