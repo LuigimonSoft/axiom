@@ -300,3 +300,31 @@ fn build_provenance_scope_contract() {
         );
     }
 }
+
+#[test]
+fn execution_binding_reference_contract() {
+    use axiom::axc1::{decode, hash, Value};
+    use axiom::evidence::bind_execution;
+
+    let raw = br#"{"artifact_hash":"fixture","declared":{},"schema":"execution-preview-1"}"#;
+    let manifest = decode(raw).unwrap();
+    let inputs = b"input\n";
+    let results = b"result\n";
+    let Value::Object(binding) = bind_execution(&manifest, inputs, results).unwrap() else {
+        panic!("binding");
+    };
+    assert_eq!(binding.len(), 5);
+    assert_eq!(binding["schema"], Value::String("binding-preview-1".into()));
+    assert_eq!(binding["manifest"], manifest);
+    for (key, domain, bytes) in [
+        ("manifest_hash", "execution", raw.as_slice()),
+        ("inputs_hash", "file", inputs.as_slice()),
+        ("results_hash", "file", results.as_slice()),
+    ] {
+        assert_eq!(
+            binding[key],
+            Value::String(hash(domain, bytes).unwrap()),
+            "{key}"
+        );
+    }
+}
