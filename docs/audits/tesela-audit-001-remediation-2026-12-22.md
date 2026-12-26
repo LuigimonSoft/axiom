@@ -21,7 +21,7 @@
 | F-08 | README en ambos idiomas corregidos | Implementado 8461ba7 |
 | F-09 | git_dirty embebido compara inventario fijo de compilación con blobs HEAD; null si indeterminado. No representa todo el árbol | Implementado 72ec0e9, CI #164 PASS, incluida caché |
 | F-10 | Regresión unitaria defensiva de confinamiento de inventario con ficheros sintéticos temporales | Añadida 72ec0e9 y CI #164 PASS; no cambia política de rutas |
-| lineage_id | Identidad estable independiente del hash semántico | Propuesta 0cee8fc; alcance e implementación pendientes |
+| lineage_id | Identidad estable independiente del hash semántico | Contrato aprobado por Luis en da9ccf3; implementación y registro persistente diferidos, revisión RFC pendiente |
 | Mutación integral | Matriz por módulos y clasificación de supervivientes | Pendiente de ejecución nueva |
 
 Las CI #161 y #163 fallaron exclusivamente en Format; se aplicaron los diffs
@@ -64,3 +64,5 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: CI 51903473652 success en Ubuntu y macOS, checkpoint 8f9ff65. F07 vectores de referencia integrados y validados, pendiente medición de mutantes y auditoría independiente.
  
 - 2026-12-26: checkpoint verde b8d26c590010b9b4222e2b1588a9790f5a705c6b, CI 51905061857 success, ambos pasos de mutación obligatorios success en Ubuntu y macOS. 13 aritméticos + 3 AXC1 = 16 mutantes distintos detectados por plataforma, no 32 únicos. No equivale a campaña Tesela v2 ni cierre independiente F07. Próximo: ampliar cobertura defensiva y resolver alcance lineage_id.
+
+- 2026-12-26: Luis aprobó explícitamente alcance contractual lineage_id para 0.2.1; commit da9ccf3a585a77d78488bcf10b4b05d5421a8b04. Identidad explícita persistente conceptual, separada de hashes; registro persistente, transacciones y revisiones diferidos. No implementación ni cumplimiento RFC automáticamente acreditado; revisar discrepancias antes de release. CI nuevo SHA pendiente, último verde b8d26c5. Campaña integral pendiente.
