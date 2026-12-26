@@ -470,6 +470,65 @@ jobs:
           print("PASS AXC1 canonical output campaign: 3/3; baseline restored")
           PY
 
+      - name: AXS projection mutation campaign (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, shutil, subprocess, tempfile
+          root = pathlib.Path.cwd()
+          source = root / "src/axs.rs"
+          original = source.read_bytes()
+          mutants = [
+              ("descending-commutative-order", "operands.sort();",
+               "operands.sort_by(|a, b| b.cmp(a));", "preview3_identity_reference"),
+              ("retain-normalized-unit-name", "let unit = if normalized {",
+               "let unit = if false {", "semantic_identity"),
+              ("changed-type-label", 'Self::I64 => r#"{"kind":"I64"}"#', 'Self::I64 => r#"{"kind":"Integer64"}"#',
+               "preview3_identity_reference"),
+          ]
+          def run(checkout, target, test):
+              return subprocess.run(
+                  ["cargo", "+1.85.1", "test", "--locked", "--offline",
+                   "--target-dir", str(target), "--test", "axs", test, "--", "--exact"],
+                  cwd=checkout, capture_output=True, text=True, timeout=180)
+          with tempfile.TemporaryDirectory() as tmp:
+              work = pathlib.Path(tmp)
+              checkout = work / "checkout"
+              checkout.mkdir()
+              for name in ("Cargo.toml", "Cargo.lock", "build.rs"):
+                  shutil.copyfile(root / name, checkout / name)
+              for name in ("src", "tests", "examples"):
+                  shutil.copytree(root / name, checkout / name)
+              target = work / "target"
+              for name, old, new, test in mutants:
+                  local = checkout / "src/axs.rs"
+                  local.write_bytes(original)
+                  baseline = run(checkout, target, test)
+                  if baseline.returncode != 0 or "1 passed; 0 failed" not in baseline.stdout:
+                      raise RuntimeError(baseline.stdout + baseline.stderr)
+                  text = original.decode()
+                  if text.count(old) != 1:
+                      raise RuntimeError(f"mutation anchor mismatch: {name}")
+                  local.write_text(text.replace(old, new))
+                  result = run(checkout, target, test)
+                  if (result.returncode != 101
+                          or f"test {test} ... FAILED" not in result.stdout
+                          or "0 passed; 1 failed" not in result.stdout
+                          or "assertion" not in result.stdout):
+                      raise RuntimeError(f"mutation not detected: {name}\n"
+                                         + result.stdout + result.stderr)
+                  local.write_bytes(original)
+                  final = run(checkout, target, test)
+                  if final.returncode != 0 or "1 passed; 0 failed" not in final.stdout:
+                      raise RuntimeError(final.stdout + final.stderr)
+                  print(f"PASS AXS projection mutant detected: {name}", flush=True)
+          if source.read_bytes() != original:
+              raise RuntimeError("original source changed")
+          print("PASS AXS projection campaign: 3/3; baseline restored")
+          PY
+
       - name: Minimum supported Rust version (mandatory)
         working-directory: axiom
         shell: bash
