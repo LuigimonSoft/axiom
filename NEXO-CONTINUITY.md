@@ -83,3 +83,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: 7aceb8dd34c86265c4a76b27c5fc33c9e3f50a4e añade execution_binding_reference_contract, cinco campos, dominios y bytes exactos de fixture preview1. Usa hash AXC1 de producción, no oráculo criptográfico independiente. CI pendiente; último verde 7922e66, 25 mutantes confirmados. No cambio de producción ni nueva detección acreditada.
 
 - 2026-12-26: 7aceb8d CI 51917296194 success Ubuntu/macOS. 70512a73f81bad68b1f1e05f326ca1ad0a042f19 añade tres hashes de referencia calculados con Python hashlib independiente de Rust, framing axc/1 NUL dominio NUL longitud u64be bytes. CI pendiente, 25 mutantes confirmados. Sin cambio productivo ni auditoría externa.
+
+- 2026-12-26: 70512a7 CI 51964695000 success Ubuntu/macOS; tres hashes de binding validados. Matriz reconciliada y puerta de revisión integral explicitada: siete supervivientes reales Tesela y cinco redundantes requieren revisión independiente, lineage diferido y M4 final pendientes. 25 mutantes propios, sin cierre ni freeze. Evitar campañas triviales adicionales.
