@@ -53,7 +53,7 @@ El workflow completo finalizó success para 72ec0e94c842591b671b25daf8d308960f6c
 | Aritmética | Oráculo i128 independiente, 19044 comparaciones por ejecución; batería existente | No se afirma nueva campaña integral |
 | AXC1 | Gramática, límites, Unicode, orden, profundidad, hashes y conformidad externa | 3/3 mutantes propios de salida canónica detectados en CI 51905061857; campaña integral pendiente |
 | Wire | F02/F04, hex estricto y rechazo limpio | Pendiente revalidación dirigida |
-| AXS | F03/C1, hashes de referencia, tipos, límites y normalización | Pendiente revalidación dirigida |
+| AXS | F03/C1, hashes de referencia, tipos, límites y normalización | 3/3 mutantes propios de proyección detectados; revisión Tesela pendiente |
 | Evidencia | F01/F05/F10, replay, revisión y confinamiento; C2 observaciones | Pendiente revalidación dirigida |
 | Build | F06/F09, versión e inventario fijo; caché en CI | Pendiente revisión independiente |
 
@@ -66,3 +66,5 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: checkpoint verde b8d26c590010b9b4222e2b1588a9790f5a705c6b, CI 51905061857 success, ambos pasos de mutación obligatorios success en Ubuntu y macOS. 13 aritméticos + 3 AXC1 = 16 mutantes distintos detectados por plataforma, no 32 únicos. No equivale a campaña Tesela v2 ni cierre independiente F07. Próximo: ampliar cobertura defensiva y resolver alcance lineage_id.
 
 - 2026-12-26: Luis aprobó explícitamente alcance contractual lineage_id para 0.2.1; commit da9ccf3a585a77d78488bcf10b4b05d5421a8b04. Identidad explícita persistente conceptual, separada de hashes; registro persistente, transacciones y revisiones diferidos. No implementación ni cumplimiento RFC automáticamente acreditado; revisar discrepancias antes de release. CI nuevo SHA pendiente, último verde b8d26c5. Campaña integral pendiente.
+
+- 2026-12-26: checkpoint 2fd81464f2a819d7199d0dec551d4e12ca9d10a4, CI 51905953451 success en Ubuntu y macOS. Tres campañas obligatorias confirmadas: 13 aritmética + 3 AXC1 + 3 AXS = 19 distintos por plataforma. No equivale a campaña integral Tesela v2. Pendientes cobertura restante, revisión independiente, freeze y M4 final.
