@@ -14,7 +14,7 @@ Actúa como Nexo, colaborador técnico de Luis en AXIOM. Lee este archivo, AGENT
 - Actualizar este documento tras cada hito significativo (commit validado, cambio de contrato, auditoría, congelación o decisión de Luis), en la conversación activa. Registrar SHA, evidencia, límites y siguiente paso. No afirmar trabajo en segundo plano.
 
 ## Estado comprobado
-- Último commit de remediación validado por CI: 25565002da1ebd82b16f63a84fe492f6cd7e9795. CI 51900241954, completed/success, comprobado mediante GitHub. Checkpoint anterior 74f5ffc, CI 51897883070.
+- Último commit de remediación validado por CI: c51b4a6167c7ba85401c1d800b4631fe4f1ea0c1. CI 51901521578, completed/success, comprobado mediante GitHub. C2 checkpoint anterior 2556500, CI 51900241954. Checkpoint anterior 74f5ffc, CI 51897883070.
 - Cambio: tests/axc1.rs, local_json_grammar_and_canonical_bytes, gramática, escapes, orden, idempotencia y distinción Unicode. F07 sigue abierto.
 - Checkpoint físico anterior: f655d1be053090b4d92c1aeb7dc149c6b94cbe51, CI 51034495892 exitoso. Luis aportó registros de pruebas debug/release, conformidad Tesela y verificación nativa. 28 ejecuciones de pruebas por perfil, 56 total según registros. Evidencias privadas; no adjuntar aquí. Certificación preliminar, no atestación de hardware. No afirmar comprobación independiente de bytes sin ejecutarla y documentarla.
 - C1: tipos Rust estructurados, AXS preview-3, golden hashes. C3/F01: replay aritmético de ambos participantes. F02/F04: rechazo hex estricto y salida limpia. F03: vectores identidad y límites. F05: rechazo revisión no soportada. F06: versión 0.2.1 y metadatos. F07: vectores locales ampliados, conformidad externa obligatoria CI. F08: README corregido. F09: dirty limitado al inventario fijo de compilación. F10: prueba defensiva de confinamiento de fuentes. Todos sujetos a revisión independiente; no declarar cierre global.
@@ -40,4 +40,6 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 
 - 2026-12-26: CI 51900241954 confirmado completed/success; nuevo checkpoint verde 2556500.
 
-- 2026-12-26: F07 ampliado en 7225b842dd0ef5f60d779cbba57393ae05faaeaf, tests/axc1.rs local_encoder_contract: límites de enteros, profundidad de objetos y Unicode. CI pendiente; comprobar antes de continuar. Último checkpoint verde 2556500. No se ha ejecutado una campaña ampliada de mutaciones.
+- 2026-12-26: F07 ampliado en 7225b842dd0ef5f60d779cbba57393ae05faaeaf, tests/axc1.rs local_encoder_contract: límites de enteros, profundidad de objetos y Unicode. CI 51901285642 falló exclusivamente en Format; corrección exacta rustfmt c51b4a6, CI 51901521578 exitoso. No se ha ejecutado una campaña ampliada de mutaciones.
+
+- 2026-12-26: checkpoint verde c51b4a6 confirmado. Siguiente: completar cobertura F07 y campaña defensiva de mutaciones; actualizar matriz de auditoría. Sin cierre independiente ni nueva evidencia M4.
