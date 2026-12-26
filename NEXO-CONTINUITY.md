@@ -14,13 +14,13 @@ Actúa como Nexo, colaborador técnico de Luis en AXIOM. Lee este archivo, AGENT
 - Actualizar este documento tras cada hito significativo (commit validado, cambio de contrato, auditoría, congelación o decisión de Luis), en la conversación activa. Registrar SHA, evidencia, límites y siguiente paso. No afirmar trabajo en segundo plano.
 
 ## Estado comprobado
-- Último commit de remediación validado por CI: c51b4a6167c7ba85401c1d800b4631fe4f1ea0c1. CI 51901521578, completed/success, comprobado mediante GitHub. C2 checkpoint anterior 2556500, CI 51900241954. Checkpoint anterior 74f5ffc, CI 51897883070.
+- Último commit de remediación validado por CI: 6eeaa4bfdb41a68b7e206c2ccdb45dbb57db2762. CI 51902663332, completed/success, comprobado mediante GitHub. C2 checkpoint anterior 2556500, CI 51900241954. Checkpoint anterior 74f5ffc, CI 51897883070.
 - Cambio: tests/axc1.rs, local_json_grammar_and_canonical_bytes, gramática, escapes, orden, idempotencia y distinción Unicode. F07 sigue abierto.
 - Checkpoint físico anterior: f655d1be053090b4d92c1aeb7dc149c6b94cbe51, CI 51034495892 exitoso. Luis aportó registros de pruebas debug/release, conformidad Tesela y verificación nativa. 28 ejecuciones de pruebas por perfil, 56 total según registros. Evidencias privadas; no adjuntar aquí. Certificación preliminar, no atestación de hardware. No afirmar comprobación independiente de bytes sin ejecutarla y documentarla.
 - C1: tipos Rust estructurados, AXS preview-3, golden hashes. C3/F01: replay aritmético de ambos participantes. F02/F04: rechazo hex estricto y salida limpia. F03: vectores identidad y límites. F05: rechazo revisión no soportada. F06: versión 0.2.1 y metadatos. F07: vectores locales ampliados, conformidad externa obligatoria CI. F08: README corregido. F09: dirty limitado al inventario fijo de compilación. F10: prueba defensiva de confinamiento de fuentes. Todos sujetos a revisión independiente; no declarar cierre global.
 - C2: execution-preview-4, declaración explícita de operador y observaciones CPU/OS/entorno. Coherencia implementada en 790265514b7cb01f36ab6b59b2e3849b6fd6462b, con 36 comprobaciones de regresión; especificación actualizada en 25565002da1ebd82b16f63a84fe492f6cd7e9795. CI 51900241954 exitoso. Preview-3/4 rechazan observaciones externas fuera de la lista permitida; preview-1/2 no cambian.
 - lineage_id: propuesta specification/lineage-identity-proposal.md, no implementación ni decisión final de alcance.
-- Tesela referencia fija 5c096a057c50f55f3dd9b3db36353860b29a0000; AXC1 rev1.2. Rust CI 1.85.1. MSRV 1.70 no confirmado.
+- Tesela referencia fija 5c096a057c50f55f3dd9b3db36353860b29a0000; AXC1 rev1.2. Rust CI 1.85.1. MSRV 1.70.0 validado en Ubuntu 24.04 y macOS 15 por CI 51902663332, pruebas ordinarias y conformidad Tesela.
 - Auditoría Tesela original CONDITIONAL PASS, candidato 49c59209dd999eb9e21fd2138460c98476d6e593. Consultar docs/audits/tesela-audit-001-remediation-2026-12-22.md y recepción original.
 
 ## Siguiente paso
@@ -46,4 +46,6 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 
 - 2026-12-26: matriz de remediación reconciliada en 6b3077dcd1423708d647e2cf463e106348f473ad; seguimiento por seis grupos, sin atribuir detección de mutantes no ejecutados. Siguiente: campaña defensiva y revisión de MSRV/lineage. HEAD de código sin cambios.
 
-- 2026-12-26: gate obligatorio MSRV Rust 1.70.0 en ambos sistemas, commit 6eeaa4bfdb41a68b7e206c2ccdb45dbb57db2762. Ejecuta cargo test --locked y conformidad Tesela explícita en target/msrv. CI pendiente; no afirmar compatibilidad hasta éxito. Si falla, diagnosticar antes de decidir cambios de dependencias o MSRV. Campaña integral de mutaciones sigue pendiente.
+- 2026-12-26: gate obligatorio MSRV Rust 1.70.0 en ambos sistemas, commit 6eeaa4bfdb41a68b7e206c2ccdb45dbb57db2762. Ejecuta cargo test --locked y conformidad Tesela explícita en target/msrv. CI 51902663332 success; paso MSRV confirmado success en ambos trabajos. Si falla, diagnosticar antes de decidir cambios de dependencias o MSRV. Campaña integral de mutaciones sigue pendiente.
+
+- 2026-12-26: checkpoint 6eeaa4b, CI 51902663332 success, gate MSRV 1.70.0 success en Ubuntu 24.04 y macOS 15. No implica validación universal ni auditoría independiente. Campaña integral de mutaciones pendiente.
