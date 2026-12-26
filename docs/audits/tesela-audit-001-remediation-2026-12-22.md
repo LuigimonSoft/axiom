@@ -11,17 +11,17 @@
 | Requisito/hallazgo | Acción | Estado interno |
 |---|---|---|
 | C1 | AXS preview-3 con tipos estructurados y vectores; preview-2 histórico | Implementado, CI #162, revisión independiente pendiente |
-| C2 | Preview-4 declara procesador, SO, tipo de entorno e identidad de especificación; unknown por defecto, observaciones separadas, sin atestación | Implementado 8461ba7; CI #164 PASS; revisión y declaración M4 pendientes |
+| C2 | Preview-4 declara procesador, SO, tipo de entorno e identidad de especificación; unknown por defecto, observaciones separadas, sin atestación | Implementado 8461ba7; CI #164 PASS; revisión independiente pendiente; declaración M4 preliminar en f655d1b |
 | C3/F-01 | Ambos lados deben coincidir con evaluador aritmético | Implementado, CI #162; semántica más estricta, revisión independiente pendiente |
 | F-02/F-04 | Hex no conforme: rechazo limpio y códigos definidos | Implementado, CI #162 |
 | F-03 | Vectores AXS, dominios y borde 128/129 | Implementado, CI #162 |
 | F-05 | Regresión de revisión de codificación | Implementado, CI #162 |
 | F-06 | Cargo.toml/lock 0.2.1, CLI --version, build.package_version | Implementado 8461ba7; no es release |
-| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | Parcial: conformidad completa externa sigue explícita y obligatoria en CI |
+| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | Ampliado hasta c51b4a6, CI PASS; cobertura de mutaciones aún no medida; conformidad externa obligatoria |
 | F-08 | README en ambos idiomas corregidos | Implementado 8461ba7 |
-| F-09 | git_dirty embebido compara inventario fijo de compilación con blobs HEAD; null si indeterminado. No representa todo el árbol | Implementado 72ec0e9, CI de caché pendiente |
+| F-09 | git_dirty embebido compara inventario fijo de compilación con blobs HEAD; null si indeterminado. No representa todo el árbol | Implementado 72ec0e9, CI #164 PASS, incluida caché |
 | F-10 | Regresión unitaria defensiva de confinamiento de inventario con ficheros sintéticos temporales | Añadida 72ec0e9 y CI #164 PASS; no cambia política de rutas |
-| lineage_id | Identidad estable independiente del hash semántico | Pendiente de contrato |
+| lineage_id | Identidad estable independiente del hash semántico | Propuesta 0cee8fc; alcance e implementación pendientes |
 | Mutación integral | Matriz por módulos y clasificación de supervivientes | Pendiente de ejecución nueva |
 
 Las CI #161 y #163 fallaron exclusivamente en Format; se aplicaron los diffs
@@ -41,3 +41,20 @@ integración AXCV/AXIR mientras no se cierre la puerta de integridad.
 ## Cierre de CI #164
 
 El workflow completo finalizó success para 72ec0e94c842591b671b25daf8d308960f6cd013: formato, pruebas debug y release, Clippy, conformidad AXC1, regresión aritmética, batería congelada, campaña Rust existente, desafío externo, invalidación de caché y verificación de archivos de dependencias. Ambos trabajos terminaron correctamente. Se verificó PR #1 abierto, draft=true, merged=false, head=49c59209dd999eb9e21fd2138460c98476d6e593, base=f4b8c14d8acaa430c28ba98d90d00a79869c1b23. La campaña expandida de mutación y la validación física siguen pendientes.
+
+## Actualización 2026-12-26
+
+Último checkpoint verde: [c51b4a6](https://github.com/LuigimonSoft/axiom/commit/c51b4a6167c7ba85401c1d800b4631fe4f1ea0c1), [CI 51901521578](https://github.com/LuigimonSoft/axiom/actions/runs/51901521578), success. C2 política compartida productor/verificador: 7902655, documentación 2556500, CI 51900241954 success. F07 gramática 74f5ffc, CI 51897883070 success; codificador 7225b84, formato corregido c51b4a6. Evidencia física preliminar f655d1b, no transferible al HEAD actual.
+
+### Matriz de seguimiento de mutaciones
+
+| Grupo | Regresión disponible | Estado de nueva campaña |
+|---|---|---|
+| Aritmética | Oráculo i128 independiente, 19044 comparaciones por ejecución; batería existente | No se afirma nueva campaña integral |
+| AXC1 | Gramática, límites, Unicode, orden, profundidad, hashes y conformidad externa | Pendiente medir detección por mutante |
+| Wire | F02/F04, hex estricto y rechazo limpio | Pendiente revalidación dirigida |
+| AXS | F03/C1, hashes de referencia, tipos, límites y normalización | Pendiente revalidación dirigida |
+| Evidencia | F01/F05/F10, replay, revisión y confinamiento; C2 observaciones | Pendiente revalidación dirigida |
+| Build | F06/F09, versión e inventario fijo; caché en CI | Pendiente revisión independiente |
+
+Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificadores y denominadores originales de Tesela v2 al comparar; no combinar pruebas repetidas por plataforma como mutantes únicos. No publicar implementaciones de mutantes de auditoría sin revisión de divulgación. La campaña integral permanece abierta.
