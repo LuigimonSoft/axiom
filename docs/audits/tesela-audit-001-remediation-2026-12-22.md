@@ -70,3 +70,5 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: checkpoint 2fd81464f2a819d7199d0dec551d4e12ca9d10a4, CI 51905953451 success en Ubuntu y macOS. Tres campañas obligatorias confirmadas: 13 aritmética + 3 AXC1 + 3 AXS = 19 distintos por plataforma. No equivale a campaña integral Tesela v2. Pendientes cobertura restante, revisión independiente, freeze y M4 final.
 
 - 2026-12-26: checkpoint 745964ad9d60a358c032e8418fc47d0cf4afebea, CI 51907398941 success Ubuntu/macOS. Wire batch: seis respuestas y tres rechazos de registros, pruebas verdes. Se conservan 19 mutantes detectados; los nueve escenarios no son mutantes adicionales. Pendiente campaña Wire, evidencia, revisión independiente y M4 final.
+
+- 2026-12-26: checkpoint 8fa53270d19331e9ffc9bd79e47c82c18746f346, CI 51908129251 success en Ubuntu y macOS, cuatro campañas obligatorias verdes: 13 aritmética + 3 AXC1 + 3 AXS + 3 Wire = 22 mutantes distintos por plataforma. No equivale a campaña Tesela v2 ni cierre independiente. Pendientes evidencia, procedencia de compilación, revisión independiente, freeze y M4 final.
