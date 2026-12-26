@@ -311,7 +311,10 @@ fn local_encoder_contract() {
     }
     let expected = format!("{}null{}", "{\"a\":".repeat(64), "}".repeat(64));
     assert_eq!(encode(&value).unwrap(), expected.as_bytes());
-    assert_eq!(canonicalize(expected.as_bytes()).unwrap(), expected.as_bytes());
+    assert_eq!(
+        canonicalize(expected.as_bytes()).unwrap(),
+        expected.as_bytes()
+    );
     assert!(encode(&Value::Object(BTreeMap::from([("a".into(), value)]))).is_err());
 
     let value = Value::String("\u{7f}\u{2028}\u{2029}😀".into());
