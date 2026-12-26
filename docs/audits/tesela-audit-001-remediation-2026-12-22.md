@@ -17,7 +17,7 @@
 | F-03 | Vectores AXS, dominios y borde 128/129 | Implementado, CI #162 |
 | F-05 | Regresión de revisión de codificación | Implementado, CI #162 |
 | F-06 | Cargo.toml/lock 0.2.1, CLI --version, build.package_version | Implementado 8461ba7; no es release |
-| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | Ampliado hasta c51b4a6, CI PASS; cobertura de mutaciones aún no medida; conformidad externa obligatoria |
+| F-07 | Vectores locales propios de límites, canonicalización y hashes calculados con Python hashlib | 68 vectores Tesela incluidos en cargo test desde 8f9ff65, CI 51903473652 PASS; cobertura de mutaciones aún no medida; conformidad externa obligatoria |
 | F-08 | README en ambos idiomas corregidos | Implementado 8461ba7 |
 | F-09 | git_dirty embebido compara inventario fijo de compilación con blobs HEAD; null si indeterminado. No representa todo el árbol | Implementado 72ec0e9, CI #164 PASS, incluida caché |
 | F-10 | Regresión unitaria defensiva de confinamiento de inventario con ficheros sintéticos temporales | Añadida 72ec0e9 y CI #164 PASS; no cambia política de rutas |
@@ -60,3 +60,5 @@ El workflow completo finalizó success para 72ec0e94c842591b671b25daf8d308960f6c
 Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificadores y denominadores originales de Tesela v2 al comparar; no combinar pruebas repetidas por plataforma como mutantes únicos. No publicar implementaciones de mutantes de auditoría sin revisión de divulgación. La campaña integral permanece abierta.
 
 - 2026-12-26: checkpoint 6eeaa4b, CI 51902663332 success, gate MSRV 1.70.0 success en Ubuntu 24.04 y macOS 15. No implica validación universal ni auditoría independiente. Campaña integral de mutaciones pendiente.
+
+- 2026-12-26: CI 51903473652 success en Ubuntu y macOS, checkpoint 8f9ff65. F07 vectores de referencia integrados y validados, pendiente medición de mutantes y auditoría independiente.
