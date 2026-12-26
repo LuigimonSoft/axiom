@@ -51,7 +51,7 @@ El workflow completo finalizó success para 72ec0e94c842591b671b25daf8d308960f6c
 | Grupo | Regresión disponible | Estado de nueva campaña |
 |---|---|---|
 | Aritmética | Oráculo i128 independiente, 19044 comparaciones por ejecución; batería existente | No se afirma nueva campaña integral |
-| AXC1 | Gramática, límites, Unicode, orden, profundidad, hashes y conformidad externa | Pendiente medir detección por mutante |
+| AXC1 | Gramática, límites, Unicode, orden, profundidad, hashes y conformidad externa | 3/3 mutantes propios de salida canónica detectados en CI 51905061857; campaña integral pendiente |
 | Wire | F02/F04, hex estricto y rechazo limpio | Pendiente revalidación dirigida |
 | AXS | F03/C1, hashes de referencia, tipos, límites y normalización | Pendiente revalidación dirigida |
 | Evidencia | F01/F05/F10, replay, revisión y confinamiento; C2 observaciones | Pendiente revalidación dirigida |
@@ -62,3 +62,5 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: checkpoint 6eeaa4b, CI 51902663332 success, gate MSRV 1.70.0 success en Ubuntu 24.04 y macOS 15. No implica validación universal ni auditoría independiente. Campaña integral de mutaciones pendiente.
 
 - 2026-12-26: CI 51903473652 success en Ubuntu y macOS, checkpoint 8f9ff65. F07 vectores de referencia integrados y validados, pendiente medición de mutantes y auditoría independiente.
+ 
+- 2026-12-26: checkpoint verde b8d26c590010b9b4222e2b1588a9790f5a705c6b, CI 51905061857 success, ambos pasos de mutación obligatorios success en Ubuntu y macOS. 13 aritméticos + 3 AXC1 = 16 mutantes distintos detectados por plataforma, no 32 únicos. No equivale a campaña Tesela v2 ni cierre independiente F07. Próximo: ampliar cobertura defensiva y resolver alcance lineage_id.
