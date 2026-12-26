@@ -268,3 +268,32 @@ fn evidence_cli_roundtrip_and_tampering() {
     assert_eq!(rejected.stderr, b"duplicate row id\n");
     assert!(!duplicate.exists());
 }
+
+#[test]
+fn build_provenance_scope_contract() {
+    use axiom::axc1::Value;
+    let Value::Object(build) = axiom::evidence::build_metadata() else {
+        panic!("build");
+    };
+    for (key, expected) in [
+        ("scope", "build-script-observation"),
+        ("dependency_scope", "locked-resolution-not-compiled-units"),
+        ("git_dirty_scope", "fixed-build-input-inventory"),
+        ("package_version", env!("CARGO_PKG_VERSION")),
+    ] {
+        assert_eq!(build[key], Value::String(expected.into()), "{key}");
+    }
+    assert!(matches!(build["git_dirty"], Value::Bool(_) | Value::Null));
+    for key in [
+        "dependency_lock",
+        "source_inventory_sha256",
+        "rustc",
+        "target",
+        "host",
+        "profile",
+        "opt_level",
+        "debug",
+    ] {
+        assert!(matches!(&build[key], Value::String(s) if !s.is_empty()), "{key}");
+    }
+}
