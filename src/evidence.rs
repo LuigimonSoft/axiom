@@ -393,6 +393,10 @@ pub fn build_metadata() -> Value {
 }
 
 /// Runtime observations are descriptive, not authenticated.
+fn allowed_environment_value(value: &str) -> bool {
+    matches!(value, "C" | "POSIX" | "C.UTF-8" | "UTC" | "Etc/UTC")
+}
+
 fn runtime_environment(root: &Path) -> Value {
     let observed = |value: Option<String>| {
         let value = value.filter(|s| !s.is_empty());
@@ -454,7 +458,7 @@ fn runtime_environment(root: &Path) -> Value {
     for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
         let value = std::env::var(key)
             .ok()
-            .filter(|s| matches!(s.as_str(), "C" | "POSIX" | "C.UTF-8" | "UTC" | "Etc/UTC"));
+            .filter(|s| allowed_environment_value(s));
         environment.insert(key.into(), observed(value));
     }
     Value::Object(BTreeMap::from([
@@ -506,8 +510,14 @@ fn validate_runtime(runtime: &Value) -> R<()> {
         return Err("invalid runtime environment".into());
     }
     for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
-        if !valid_observation(field(environment, key)?) {
+        let observation = field(environment, key)?;
+        if !valid_observation(observation) {
             return Err("invalid environment observation".into());
+        }
+        if let Value::String(value) = field(observation, "value")? {
+            if !allowed_environment_value(value) {
+                return Err("invalid environment observation".into());
+            }
         }
     }
     Ok(())
@@ -734,6 +744,40 @@ pub fn execute_and_certify_declared(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_environment_value_contract() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
+            for (value, valid) in [
+                ("C", true),
+                ("POSIX", true),
+                ("C.UTF-8", true),
+                ("UTC", true),
+                ("Etc/UTC", true),
+                ("private-test-value", false),
+                ("utc", false),
+                (" C", false),
+                ("", false),
+            ] {
+                let mut runtime = runtime_environment(root);
+                let Value::Object(ref mut fields) = runtime else {
+                    panic!("runtime object expected");
+                };
+                let Value::Object(environment) = fields.get_mut("environment").unwrap() else {
+                    panic!("environment object expected");
+                };
+                environment.insert(
+                    key.into(),
+                    Value::Object(BTreeMap::from([
+                        ("status".into(), Value::String("observed".into())),
+                        ("value".into(), Value::String(value.into())),
+                    ])),
+                );
+                assert_eq!(validate_runtime(&runtime).is_ok(), valid, "{key}: {value}");
+            }
+        }
+    }
 
     #[cfg(unix)]
     #[test]
