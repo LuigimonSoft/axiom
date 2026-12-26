@@ -135,38 +135,7 @@ fn tesela_conformance() {
         format!("{:x}", Sha256::digest(&raw)),
         "5825bd775154c1d717c26a9ba4361bf6ef1fa08718b1dc3fbf0dd772c2470ef0"
     );
-    let v = decode(&raw).unwrap();
-    let vectors = array(field(&v, "vectors"));
-    assert_eq!(vectors.len(), 61);
-    for t in vectors {
-        let id = string(field(t, "id"));
-        let input = hex(string(field(t, "input_hex")));
-        let result = canonicalize(&input);
-        if string(field(t, "result")) == "ok" {
-            let bytes = result.unwrap_or_else(|e| panic!("{id}: {e}"));
-            assert_eq!(bytes, hex(string(field(t, "canonical_hex"))), "{id}");
-            assert_eq!(
-                hash("cert", &bytes).unwrap(),
-                string(field(t, "hash_cert")),
-                "{id}"
-            );
-            assert_eq!(canonicalize(&bytes).unwrap(), bytes, "{id}");
-        } else {
-            assert!(result.is_err(), "{id}");
-        }
-    }
-    let hashes = array(field(&v, "hash_vectors"));
-    assert_eq!(hashes.len(), 7);
-    for t in hashes {
-        assert_eq!(
-            hash(
-                string(field(t, "domain")),
-                &hex(string(field(t, "data_hex")))
-            )
-            .unwrap(),
-            string(field(t, "hash"))
-        );
-    }
+    check_reference_vectors(&raw);
     let cert = fs::read(format!("{root}/crosscheck/cross-evidence.json")).unwrap();
     let report = axiom::evidence::verify_cross(std::path::Path::new(&root), &cert).unwrap();
     assert_eq!(report.items, 11);
@@ -321,4 +290,50 @@ fn local_encoder_contract() {
     let expected = "\"\u{7f}\u{2028}\u{2029}😀\"";
     assert_eq!(encode(&value).unwrap(), expected.as_bytes());
     assert_eq!(decode(expected.as_bytes()).unwrap(), value);
+}
+
+fn check_reference_vectors(raw: &[u8]) {
+    let v = decode(raw).unwrap();
+    let vectors = array(field(&v, "vectors"));
+    assert_eq!(vectors.len(), 61);
+    for t in vectors {
+        let id = string(field(t, "id"));
+        let input = hex(string(field(t, "input_hex")));
+        let result = canonicalize(&input);
+        if string(field(t, "result")) == "ok" {
+            let bytes = result.unwrap_or_else(|e| panic!("{id}: {e}"));
+            assert_eq!(bytes, hex(string(field(t, "canonical_hex"))), "{id}");
+            assert_eq!(
+                hash("cert", &bytes).unwrap(),
+                string(field(t, "hash_cert")),
+                "{id}"
+            );
+            assert_eq!(canonicalize(&bytes).unwrap(), bytes, "{id}");
+        } else {
+            assert!(result.is_err(), "{id}");
+        }
+    }
+    let hashes = array(field(&v, "hash_vectors"));
+    assert_eq!(hashes.len(), 7);
+    for t in hashes {
+        assert_eq!(
+            hash(
+                string(field(t, "domain")),
+                &hex(string(field(t, "data_hex")))
+            )
+            .unwrap(),
+            string(field(t, "hash"))
+        );
+    }
+}
+
+#[test]
+fn bundled_tesela_vectors() {
+    use sha2::{Digest, Sha256};
+    let raw = include_bytes!("fixtures/tesela/axc1-vectors.json");
+    assert_eq!(
+        format!("{:x}", Sha256::digest(raw)),
+        "5825bd775154c1d717c26a9ba4361bf6ef1fa08718b1dc3fbf0dd772c2470ef0"
+    );
+    check_reference_vectors(raw);
 }
