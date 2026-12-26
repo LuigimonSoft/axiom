@@ -253,3 +253,41 @@ fn adversarial_cross(root: &str, cert: &[u8]) {
         assert!(err.starts_with(expected), "{key}: {err}");
     }
 }
+
+#[test]
+fn local_json_grammar_and_canonical_bytes() {
+    for input in [
+        b"+1".as_slice(),
+        b"01",
+        b"-01",
+        b"1.0",
+        b"1E0",
+        b"[1,]",
+        b"{\"a\":1,}",
+        b"/*comment*/null",
+        b"True",
+        b"\"\\x41\"",
+        b"\"\\u12\"",
+        b"\"\\uZZZZ\"",
+    ] {
+        assert!(canonicalize(input).is_err(), "{input:?}");
+    }
+    for (input, expected) in [
+        (
+            b" \t\r\n[true,false,null,0] ".as_slice(),
+            b"[true,false,null,0]".as_slice(),
+        ),
+        (br#"{"z":1,"\u0041":2,"a":3}"#, br#"{"A":2,"a":3,"z":1}"#),
+        (br#""\/\u003c\u003e\u0026""#, br#""/<>&""#),
+        (br#""\u0008\u0009\u000a\u000c\u000d""#, br#""\b\t\n\f\r""#),
+        (br#""\u0000\u001F""#, br#""\u0000\u001f""#),
+    ] {
+        let bytes = canonicalize(input).unwrap();
+        assert_eq!(bytes, expected);
+        assert_eq!(canonicalize(&bytes).unwrap(), bytes);
+    }
+    assert_ne!(
+        canonicalize(br#""\u00e9""#).unwrap(),
+        canonicalize(br#""e\u0301""#).unwrap()
+    );
+}
