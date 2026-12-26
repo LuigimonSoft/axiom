@@ -81,3 +81,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: checkpoint 7922e66d60dcc55fead5672a7b63a000df13c56c CI 51910604276 success Ubuntu/macOS. Cinco campañas obligatorias: 13 aritmética + 3 AXC1 + 3 AXS + 3 Wire + 3 procedencia = 25 distintos por plataforma. No cierre Tesela ni autenticidad acreditada. Pendiente cobertura de evidencia y revisión independiente.
 
 - 2026-12-26: 7aceb8dd34c86265c4a76b27c5fc33c9e3f50a4e añade execution_binding_reference_contract, cinco campos, dominios y bytes exactos de fixture preview1. Usa hash AXC1 de producción, no oráculo criptográfico independiente. CI pendiente; último verde 7922e66, 25 mutantes confirmados. No cambio de producción ni nueva detección acreditada.
+
+- 2026-12-26: 7aceb8d CI 51917296194 success Ubuntu/macOS. 70512a73f81bad68b1f1e05f326ca1ad0a042f19 añade tres hashes de referencia calculados con Python hashlib independiente de Rust, framing axc/1 NUL dominio NUL longitud u64be bytes. CI pendiente, 25 mutantes confirmados. Sin cambio productivo ni auditoría externa.
