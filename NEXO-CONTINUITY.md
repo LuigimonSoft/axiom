@@ -54,4 +54,6 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 
 - 2026-12-26: CI 51903473652 success en Ubuntu y macOS, checkpoint 8f9ff65. F07 vectores de referencia integrados y validados, pendiente medición de mutantes y auditoría independiente.
 
-- 2026-12-26: campaña CI AXC1 de tres mutaciones de salida canónica en b8d26c590010b9b4222e2b1588a9790f5a705c6b. Copia temporal, baseline antes/después, exige fallo de aserción del test bundled_tesela_vectors, no compilación fallida. CI pendiente. No confundir estos tres mutantes propios con denominador Tesela v2 ni afirmar campaña integral completa. Último verde 8f9ff65.
+- 2026-12-26: campaña CI AXC1 de tres mutaciones de salida canónica en b8d26c590010b9b4222e2b1588a9790f5a705c6b. Copia temporal, baseline antes/después, exige fallo de aserción del test bundled_tesela_vectors, no compilación fallida. CI 51905061857 success en ambas plataformas, 3/3 detectados. No confundir estos tres mutantes propios con denominador Tesela v2 ni afirmar campaña integral completa. Último verde b8d26c5.
+ 
+- 2026-12-26: checkpoint verde b8d26c590010b9b4222e2b1588a9790f5a705c6b, CI 51905061857 success, ambos pasos de mutación obligatorios success en Ubuntu y macOS. 13 aritméticos + 3 AXC1 = 16 mutantes distintos detectados por plataforma, no 32 únicos. No equivale a campaña Tesela v2 ni cierre independiente F07. Próximo: ampliar cobertura defensiva y resolver alcance lineage_id.
