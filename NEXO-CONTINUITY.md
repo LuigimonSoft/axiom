@@ -63,3 +63,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: campaña AXS de tres mutaciones de proyección en 2fd81464f2a819d7199d0dec551d4e12ca9d10a4, orden conmutativo, nombre normalizado y etiqueta I64. Baseline antes/después de cada mutante, exige fallo de aserción, copias temporales. CI 51905953451 success en ambos sistemas. Último verde 2fd8146. 19 mutantes confirmados, no equivalencia con campaña Tesela v2.
 
 - 2026-12-26: checkpoint 2fd81464f2a819d7199d0dec551d4e12ca9d10a4, CI 51905953451 success en Ubuntu y macOS. Tres campañas obligatorias confirmadas: 13 aritmética + 3 AXC1 + 3 AXS = 19 distintos por plataforma. No equivale a campaña integral Tesela v2. Pendientes cobertura restante, revisión independiente, freeze y M4 final.
+
+- 2026-12-26: regresión wire_batch_response_contract en 745964ad9d60a358c032e8418fc47d0cf4afebea, seis respuestas ordenadas y tres registros con número incorrecto de campos, salida y códigos exactos. CI pendiente; último verde 2fd8146. No cambio de producción ni nueva detección de mutantes acreditada. Campaña Wire y cobertura restante pendientes.
