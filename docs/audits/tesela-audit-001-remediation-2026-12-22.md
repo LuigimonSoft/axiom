@@ -76,3 +76,5 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: 31d70d2 falló exclusivamente rustfmt en ambas plataformas; d5809ab56df9b24123fa0e206be6192ce4206058 aplica formato exacto sin cambio lógico. CI 51909674329 success Ubuntu/macOS, build_provenance_scope_contract validado, 22 mutantes previos conservados. Próxima campaña de etiquetas descriptivas de procedencia; no autenticidad acreditada ni cierre independiente.
 
 - 2026-12-26: checkpoint 7922e66d60dcc55fead5672a7b63a000df13c56c CI 51910604276 success Ubuntu/macOS. Cinco campañas obligatorias: 13 aritmética + 3 AXC1 + 3 AXS + 3 Wire + 3 procedencia = 25 distintos por plataforma. No cierre Tesela ni autenticidad acreditada. Pendiente cobertura de evidencia y revisión independiente.
+
+- 2026-12-26: 7aceb8d CI 51917296194 success Ubuntu/macOS. 70512a73f81bad68b1f1e05f326ca1ad0a042f19 añade tres hashes de referencia calculados con Python hashlib independiente de Rust, framing axc/1 NUL dominio NUL longitud u64be bytes. CI pendiente, 25 mutantes confirmados. Sin cambio productivo ni auditoría externa.
