@@ -43,3 +43,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: F07 ampliado en 7225b842dd0ef5f60d779cbba57393ae05faaeaf, tests/axc1.rs local_encoder_contract: límites de enteros, profundidad de objetos y Unicode. CI 51901285642 falló exclusivamente en Format; corrección exacta rustfmt c51b4a6, CI 51901521578 exitoso. No se ha ejecutado una campaña ampliada de mutaciones.
 
 - 2026-12-26: checkpoint verde c51b4a6 confirmado. Siguiente: completar cobertura F07 y campaña defensiva de mutaciones; actualizar matriz de auditoría. Sin cierre independiente ni nueva evidencia M4.
+
+- 2026-12-26: matriz de remediación reconciliada en 6b3077dcd1423708d647e2cf463e106348f473ad; seguimiento por seis grupos, sin atribuir detección de mutantes no ejecutados. Siguiente: campaña defensiva y revisión de MSRV/lineage. HEAD de código sin cambios.
