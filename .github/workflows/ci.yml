@@ -413,6 +413,17 @@ jobs:
         working-directory: axiom
         run: python3 scripts/verify_dependency_archives.py
 
+      - name: Minimum supported Rust version (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup toolchain install 1.70.0 --profile minimal
+          cargo +1.70.0 -V
+          rustc +1.70.0 -Vv
+          cargo +1.70.0 test --locked --target-dir target/msrv
+          cargo +1.70.0 test --locked --target-dir target/msrv --test axc1 tesela_conformance -- --ignored
+
       - name: Ensure tracked files remain unchanged
         working-directory: axiom
         run: git diff --exit-code HEAD --
