@@ -45,3 +45,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: checkpoint verde c51b4a6 confirmado. Siguiente: completar cobertura F07 y campaña defensiva de mutaciones; actualizar matriz de auditoría. Sin cierre independiente ni nueva evidencia M4.
 
 - 2026-12-26: matriz de remediación reconciliada en 6b3077dcd1423708d647e2cf463e106348f473ad; seguimiento por seis grupos, sin atribuir detección de mutantes no ejecutados. Siguiente: campaña defensiva y revisión de MSRV/lineage. HEAD de código sin cambios.
+
+- 2026-12-26: gate obligatorio MSRV Rust 1.70.0 en ambos sistemas, commit 6eeaa4bfdb41a68b7e206c2ccdb45dbb57db2762. Ejecuta cargo test --locked y conformidad Tesela explícita en target/msrv. CI pendiente; no afirmar compatibilidad hasta éxito. Si falla, diagnosticar antes de decidir cambios de dependencias o MSRV. Campaña integral de mutaciones sigue pendiente.
