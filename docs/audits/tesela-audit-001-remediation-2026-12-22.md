@@ -72,3 +72,5 @@ Las regresiones verdes no equivalen a mutantes eliminados. Conservar identificad
 - 2026-12-26: checkpoint 745964ad9d60a358c032e8418fc47d0cf4afebea, CI 51907398941 success Ubuntu/macOS. Wire batch: seis respuestas y tres rechazos de registros, pruebas verdes. Se conservan 19 mutantes detectados; los nueve escenarios no son mutantes adicionales. Pendiente campaña Wire, evidencia, revisión independiente y M4 final.
 
 - 2026-12-26: checkpoint 8fa53270d19331e9ffc9bd79e47c82c18746f346, CI 51908129251 success en Ubuntu y macOS, cuatro campañas obligatorias verdes: 13 aritmética + 3 AXC1 + 3 AXS + 3 Wire = 22 mutantes distintos por plataforma. No equivale a campaña Tesela v2 ni cierre independiente. Pendientes evidencia, procedencia de compilación, revisión independiente, freeze y M4 final.
+
+- 2026-12-26: 31d70d2 falló exclusivamente rustfmt en ambas plataformas; d5809ab56df9b24123fa0e206be6192ce4206058 aplica formato exacto sin cambio lógico. CI 51909674329 success Ubuntu/macOS, build_provenance_scope_contract validado, 22 mutantes previos conservados. Próxima campaña de etiquetas descriptivas de procedencia; no autenticidad acreditada ni cierre independiente.
