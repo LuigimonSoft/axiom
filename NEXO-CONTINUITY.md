@@ -89,3 +89,5 @@ Designed by Intelligence. Verified by Evidence. Executed by Silicon.
 - 2026-12-26: HEAD 70512a7 verificado, PR1 abierto draft sin merge y head original. Solicitud de segunda auditoría docs/audits/tesela-audit-002-review-request.md creada en 99130bac, no enviada. Candidato propuesto para congelación, M4 y revisión independiente pendientes.
 
 - 2026-12-26: Luis autorizó continuar hasta intervención M4. Se fija 70512a73f81bad68b1f1e05f326ca1ad0a042f19 como candidato de validación física; no tag/release/merge. No modificar candidato durante validación. Evidencia física y auditoría independiente pendientes.
+
+- 2026-12-27: validación física del candidato congelado 70512a7 completada según evidencias privadas aportadas por Luis. Nexo recalculó SHA-256 de seis archivos (6/6), cuatro hashes AXC1 (4/4), canonicalización y declaración, y replay Python independiente 156/156 sin divergencias; log 70 pruebas aprobadas. Sin ejecutar binario ni verificar bytes de fuentes/artefacto aquí; sin atestación. Evidencias originales privadas, no publicadas. Segunda auditoría Tesela pendiente, no merge/release.
