@@ -7,14 +7,31 @@ pub enum Location {
     Canonical(String),
 }
 #[derive(Clone)]
-pub struct Failure {
+pub struct Failure(Box<FailureData>);
+
+#[derive(Clone)]
+pub struct FailureData {
     pub rule: &'static str,
     pub rank: Option<Rank>,
-    pub location: Option<Box<Location>>,
+    pub location: Option<Location>,
     pub node: Option<String>,
     pub expected: Option<&'static str>,
     pub actual: Option<&'static str>,
     pub emergency: bool,
+}
+
+impl std::ops::Deref for Failure {
+    type Target = FailureData;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl std::ops::DerefMut for Failure {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
 }
 
 pub type R<T> = Result<T, Failure>;
@@ -37,18 +54,18 @@ pub fn pointer(parent: &str, child: &str) -> String {
 }
 impl Failure {
     pub fn new(rule: &'static str, rank: Rank, location: Option<Location>) -> Self {
-        Self {
+        Self(Box::new(FailureData {
             rule,
             rank: Some(rank),
-            location: location.map(Box::new),
+            location,
             node: None,
             expected: None,
             actual: None,
             emergency: false,
-        }
+        }))
     }
     pub fn minimal(rule: &'static str) -> Self {
-        Self {
+        Self(Box::new(FailureData {
             rule,
             rank: None,
             location: None,
@@ -56,7 +73,7 @@ impl Failure {
             expected: None,
             actual: None,
             emergency: true,
-        }
+        }))
     }
     pub fn value(&self, base: Option<&str>) -> Value {
         let opt = |x: Option<&str>| x.map(s).unwrap_or(Value::Null);
@@ -67,7 +84,7 @@ impl Failure {
             Some(4) => "request",
             _ => "base",
         };
-        let loc = match self.location.as_deref() {
+        let loc = match &self.location {
             Some(Location::Raw(a, b)) => obj([
                 ("doc", s(doc)),
                 ("space", s("raw")),

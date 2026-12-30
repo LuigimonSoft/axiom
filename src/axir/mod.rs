@@ -55,7 +55,7 @@ pub(super) fn response(bytes: &[u8]) -> (Vec<u8>, i32) {
         &err.value(base),
         &mut work,
         rank,
-        err.location.as_deref().cloned(),
+        err.location.clone(),
         budget::DIAGNOSTIC,
         "LIMIT.PAYLOAD",
     ) {

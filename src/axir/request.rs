@@ -134,7 +134,7 @@ pub fn run(base: &[u8], input: &[u8]) -> (Vec<u8>, i32) {
         Err(f) => (
             f.value(hash.as_deref()),
             f.rank.unwrap_or([4, 11, 0, 0]),
-            f.location.as_deref().cloned(),
+            f.location.clone(),
             budget::DIAGNOSTIC,
             2,
         ),
