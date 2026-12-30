@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Gate I dispatch controls; independent D oracle #8227419425."""
+import errno
 import hashlib
 import json
 import os
@@ -19,6 +20,9 @@ def reverse(value):
         return [reverse(v) for v in value]
     return value
 def main():
+    if not (sys.platform in ("linux","darwin") and os.name=="posix"
+            and callable(getattr(os,"mkfifo",None))):
+        raise SystemExit("Unsupported dispatch profile: requires Linux/Darwin POSIX with callable os.mkfifo")
     exe=str(pathlib.Path(sys.argv[1]).resolve(strict=True))
     assert len(D)==179
     assert len(EXPECTED)==109
@@ -42,10 +46,24 @@ def main():
         valid(p,D)
         raw=(json.dumps(reverse(json.loads(D)),indent=2).replace("dispatch_public",r"\u0064ispatch_public")+"\n").encode()
         valid(p,raw)
-        if os.name=="posix":
-            valid(os.fsencode(t)+b"/axir-\xff.json",D)
+        d3_path=os.fsencode(t)+b"/axir-\xff.json"
+        unavailable=0
+        try:
+            fixture=open(d3_path,"xb")
+        except OSError as exc:
+            if not (sys.platform=="darwin" and exc.errno==errno.EILSEQ
+                    and (exc.filename is None or exc.filename==d3_path)):
+                raise
+            unavailable=1
+            print(f"D3 UNAVAILABLE platform={sys.platform} profile={exe!r} path={d3_path!r} errno={exc.errno}")
         else:
-            print("D3 platform limitation: non-Unix")
+            with fixture:
+                assert fixture.write(D)==len(D)
+            r=run("validate",d3_path)
+            assert (r.returncode,r.stdout,r.stderr)==(0,EXPECTED,b"")
+            with open(d3_path,"rb") as fixture:
+                assert fixture.read()==D
+            assert os.path.basename(d3_path) in os.listdir(os.fsencode(t))
         for args in [("validate",),("patch",p,p,p),("unknown",)]:
             r=run(*args)
             assert (r.returncode,r.stdout,r.stderr)==(1,b"",USAGE)
@@ -63,5 +81,5 @@ def main():
             operational(fifo)
         else:
             print("FIFO platform limitation")
-    print("Dispatch controls PASS")
+    print(f"Dispatch controls: {11-unavailable} PASS / {unavailable} UNAVAILABLE")
 if __name__=="__main__":main()
