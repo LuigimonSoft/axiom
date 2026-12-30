@@ -136,7 +136,13 @@ fn verify(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+mod axir;
+mod axir_cli;
+
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("axir")) {
+        return axir_cli::run();
+    }
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 2 && args[1] == "--version" {
         println!("axiom {}", env!("CARGO_PKG_VERSION"));

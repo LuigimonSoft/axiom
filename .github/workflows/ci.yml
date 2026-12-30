@@ -652,6 +652,18 @@ jobs:
           cargo +1.70.0 test --locked --target-dir target/msrv
           cargo +1.70.0 test --locked --target-dir target/msrv --test axc1 tesela_conformance -- --ignored
 
+      - name: AXIR experimental public process controls (mandatory)
+        working-directory: axiom
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo +1.70.0 build --locked --target-dir target/msrv
+          for binary in target/debug/axiom target/release/axiom target/msrv/debug/axiom; do
+            python3 tests/axir/public_evaluate.py "$binary"
+            python3 tests/axir/public_patch_v1.py "$binary"
+            python3 tests/axir/public_dispatch.py "$binary"
+          done
+
       - name: Ensure tracked files remain unchanged
         working-directory: axiom
         run: git diff --exit-code HEAD --
