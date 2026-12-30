@@ -50,3 +50,16 @@ Apple Silicon is the first target. The founder retains release authority. Experi
 [AXS preview specification](specification/axs-preview.md). Run `cargo fmt`, `cargo test --locked`, `cargo build --release --locked`. Then `./target/release/axiom run examples/add.axm --a 12 --b 4` and `./target/release/axiom graph examples/add.axm`.
 
 Cross-check (Python 3 transport only): `python3 interoperability/compare.py independent/tesela/results/cases.jsonl independent/tesela/results/spec.jsonl`. Consult the SHA-specific CI and independent audit records before acceptance. No full compiler yet.
+
+## Experimental AXIR (Gate I)
+
+Uncertified experimental interface; not a release or a replacement for AXS.
+
+```sh
+axiom axir --help
+axiom axir validate BASE
+axiom axir evaluate BASE INPUT
+axiom axir patch BASE PATCH
+```
+
+Patch returns a structural candidate only, without applying changes or proving equivalence. See [AXIR P0.2](specification/axir-p0.md) for limits, compatibility and rollback.

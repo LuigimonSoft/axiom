@@ -50,3 +50,16 @@ Apple Silicon es el primer destino. El fundador conserva la autoridad de publica
 [Especificación AXS](specification/axs-preview.md). Ejecuta `cargo fmt`, `cargo test --locked`, `cargo build --release --locked`. Después `./target/release/axiom run examples/add.axm --a 12 --b 4` y `./target/release/axiom graph examples/add.axm`.
 
 Comparación (Python 3 solo transporte): `python3 interoperability/compare.py independent/tesela/results/cases.jsonl independent/tesela/results/spec.jsonl`. Consulta los registros de CI y auditoría asociados al SHA antes de aceptar el candidato. Aún no es un compilador completo.
+
+## AXIR experimental (Gate I)
+
+Interfaz experimental no certificada; no es una publicación ni sustituye AXS.
+
+```sh
+axiom axir --help
+axiom axir validate BASE
+axiom axir evaluate BASE INPUT
+axiom axir patch BASE PATCH
+```
+
+Patch devuelve únicamente un candidato estructural, sin aplicar cambios ni demostrar equivalencia. Véase [AXIR P0.2](specification/axir-p0.md) para límites, compatibilidad y reversión.
