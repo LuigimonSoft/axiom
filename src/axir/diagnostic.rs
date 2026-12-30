@@ -10,7 +10,7 @@ pub enum Location {
 pub struct Failure {
     pub rule: &'static str,
     pub rank: Option<Rank>,
-    pub location: Option<Location>,
+    pub location: Option<Box<Location>>,
     pub node: Option<String>,
     pub expected: Option<&'static str>,
     pub actual: Option<&'static str>,
@@ -40,7 +40,7 @@ impl Failure {
         Self {
             rule,
             rank: Some(rank),
-            location,
+            location: location.map(Box::new),
             node: None,
             expected: None,
             actual: None,
@@ -67,7 +67,7 @@ impl Failure {
             Some(4) => "request",
             _ => "base",
         };
-        let loc = match &self.location {
+        let loc = match self.location.as_deref() {
             Some(Location::Raw(a, b)) => obj([
                 ("doc", s(doc)),
                 ("space", s("raw")),

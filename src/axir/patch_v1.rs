@@ -79,7 +79,7 @@ fn keys(v: &Value, ks: &[&str], p: &str, w: &mut Budget) -> R<()> {
     Ok(())
 }
 fn hash(s: &str) -> bool {
-    s.strip_prefix("axc1-sha256:").map_or(false, |t| {
+    s.strip_prefix("axc1-sha256:").is_some_and(|t| {
         t.len() == 64
             && t.bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
@@ -119,8 +119,8 @@ fn envelope(p: &Value, w: &mut Budget) -> R<()> {
                     "contract" => v.as_str() == Some("p0.2"),
                     "requested_review" => v.as_str() == Some("independent"),
                     "intent" => matches!(v.as_str(), Some("repair" | "equivalence_candidate")),
-                    "base_identity" => v.as_str().map_or(false, hash),
-                    _ => matches!(v, Value::Null) || v.as_str().map_or(false, hash),
+                    "base_identity" => v.as_str().is_some_and(hash),
+                    _ => matches!(v, Value::Null) || v.as_str().is_some_and(hash),
                 };
                 if !ok {
                     return Err(shape(&path));
@@ -239,7 +239,7 @@ fn closure(g: &Graph, edits: &[usize], set: &mut BTreeSet<String>, w: &mut Budge
     let end = n + g.instructions.len();
     let mut users = vec![vec![]; end + 1];
     let mut parents = vec![vec![]; end + 1];
-    for i in 0..=end {
+    for (i, parent_edges) in parents.iter_mut().enumerate() {
         cwork(w, 1)?;
         let rs = if i < n {
             vec![]
@@ -252,7 +252,7 @@ fn closure(g: &Graph, edits: &[usize], set: &mut BTreeSet<String>, w: &mut Budge
             cwork(w, 1)?;
             let j = vertex(r, n);
             users[j].push(i);
-            parents[i].push(j);
+            parent_edges.push(j);
         }
     }
     let seeds: Vec<_> = edits.iter().map(|i| n + i).collect();
@@ -337,7 +337,7 @@ fn facts(base: &Value, p: &Value, read: &BTreeSet<String>, w: &mut Budget) -> R<
             let q = format!("/{k}/{i}");
             event(w, 6, ordinal, &q)?;
             let facet = string(get(f, "facet")?)?;
-            if previous.map_or(false, |prev| prev >= facet)
+            if previous.is_some_and(|prev| prev >= facet)
                 || !read.contains(facet)
                 || get(f, "status")?.as_str() != Some("checked")
             {
@@ -542,7 +542,7 @@ pub fn run(base: &[u8], delta: &[u8]) -> (Vec<u8>, i32) {
             (
                 f.value(h.as_deref()),
                 f.rank.unwrap_or([4, 11, 0, 0]),
-                f.location.clone(),
+                f.location.as_deref().cloned(),
                 budget::DIAGNOSTIC,
                 2,
             )
