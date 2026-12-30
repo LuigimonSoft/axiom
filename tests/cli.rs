@@ -116,3 +116,73 @@ fn wire_batch_response_contract() {
         assert_eq!(output.stderr, b"expected three hex fields\n", "{input:?}");
     }
 }
+
+#[test]
+fn axs_run_process_envelope() {
+    use std::fs;
+    use std::path::PathBuf;
+    use std::process::Stdio;
+
+    const A: &[u8] = b"unit addition\ninput a:I64 b:I64\noutput Result<I64,ArithmeticError>\neffects {}\nreturn checked.add a b\nend\n";
+    const D: &[u8] = b"unit addition\ninput a:I64 b:I64\noutput Result<I64,ArithmeticError>\neffects {}\nreturn checked.div a b\nend\n";
+    assert_eq!(A, include_bytes!("../examples/add.axm"));
+    let dir = std::env::temp_dir().join(format!("axiom-run-envelope-{}", std::process::id()));
+    fs::create_dir(&dir).expect("exclusive fixture directory");
+    struct Cleanup(PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(dir.clone());
+    let dir = fs::canonicalize(dir).expect("absolute fixture directory");
+    let a_path = dir.join("a.axm");
+    let d_path = dir.join("d.axm");
+    fs::write(&a_path, A).expect("fixture A");
+    fs::write(&d_path, D).expect("fixture D");
+    type Case<'a> = (&'a str, &'a PathBuf, &'a str, &'a str, i32, &'a [u8], &'a [u8]);
+    let cases: [Case<'_>; 5] = [
+        ("RUN-01", &a_path, "12", "4", 0, b"{\"ok\":\"16\"}\n", b""),
+        (
+            "RUN-02",
+            &a_path,
+            "9223372036854775807",
+            "1",
+            0,
+            b"{\"error\":\"OVERFLOW\"}\n",
+            b"",
+        ),
+        (
+            "RUN-03",
+            &d_path,
+            "12",
+            "0",
+            0,
+            b"{\"error\":\"DIVISION_BY_ZERO\"}\n",
+            b"",
+        ),
+        ("RUN-04", &a_path, "+1", "1", 2, b"", b"bad_literal\n"),
+        (
+            "RUN-05",
+            &a_path,
+            "9223372036854775808",
+            "1",
+            2,
+            b"",
+            b"out_of_range\n",
+        ),
+    ];
+    let bin = fs::canonicalize(env!("CARGO_BIN_EXE_axiom")).expect("absolute binary");
+    for (id, fixture, a, b, code, stdout, stderr) in cases {
+        let output = Command::new(&bin)
+            .arg("run")
+            .arg(fixture)
+            .args(["--a", a, "--b", b])
+            .stdin(Stdio::null())
+            .output()
+            .unwrap_or_else(|error| panic!("{id}: launch failed: {error}"));
+        assert_eq!(output.status.code(), Some(code), "{id}: exit");
+        assert_eq!(output.stdout.as_slice(), stdout, "{id}: stdout");
+        assert_eq!(output.stderr.as_slice(), stderr, "{id}: stderr");
+    }
+}
