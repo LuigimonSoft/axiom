@@ -140,7 +140,15 @@ fn axs_run_process_envelope() {
     let d_path = dir.join("d.axm");
     fs::write(&a_path, A).expect("fixture A");
     fs::write(&d_path, D).expect("fixture D");
-    type Case<'a> = (&'a str, &'a PathBuf, &'a str, &'a str, i32, &'a [u8], &'a [u8]);
+    type Case<'a> = (
+        &'a str,
+        &'a PathBuf,
+        &'a str,
+        &'a str,
+        i32,
+        &'a [u8],
+        &'a [u8],
+    );
     let cases: [Case<'_>; 5] = [
         ("RUN-01", &a_path, "12", "4", 0, b"{\"ok\":\"16\"}\n", b""),
         (
