@@ -133,6 +133,46 @@ impl Graph {
         }
     }
 
+    /// Lower this parsed AXS graph to canonical AXIR P0.2 Unit bytes.
+    ///
+    /// Preserves the unit name and operand order, including repeated inputs.
+    /// This is independent of the AXS structural and normalized projections.
+    pub fn lower_axir_p0(&self) -> Result<Vec<u8>, &'static str> {
+        use crate::axc1::{encode, Value};
+
+        fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
+            Value::Object(entries.into_iter().map(|(k, v)| (k.into(), v)).collect())
+        }
+
+        fn string(s: &str) -> Value {
+            Value::String(s.into())
+        }
+
+        let args = self
+            .operands
+            .iter()
+            .map(|input| object([("input", Value::Int(input.index() as i64))]))
+            .collect();
+        encode(&object([
+            ("contract", string("p0.2")),
+            ("effects", Value::Array(vec![])),
+            ("inputs", Value::Array(vec![string("I64"), string("I64")])),
+            (
+                "instructions",
+                Value::Array(vec![object([
+                    ("args", Value::Array(args)),
+                    ("id", string("result")),
+                    ("op", string(self.op_name())),
+                    ("type", string("I64")),
+                ])]),
+            ),
+            ("return", object([("node", string("result"))])),
+            ("return_type", string("Result<I64,ArithmeticError>")),
+            ("schema", string("axir-p0-v1")),
+            ("unit", string(&self.name)),
+        ]))
+    }
+
     pub fn print(&self) -> String {
         format!(
             "unit {}\ninput a:I64 b:I64\noutput Result<I64,ArithmeticError>\neffects {{}}\nreturn {} {} {}\nend\n",
