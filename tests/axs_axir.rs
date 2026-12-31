@@ -3,6 +3,7 @@ use std::{
     fs,
     path::PathBuf,
     process::Command,
+    sync::atomic::{AtomicUsize, Ordering},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -125,20 +126,31 @@ struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        let path =
-            std::env::temp_dir().join(format!("axiom-axs-axir-{}-{nanos}", std::process::id()));
+        let root = std::env::temp_dir();
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt;
             builder.mode(0o700);
         }
-        builder.create(&path).unwrap();
-        Self(path)
+        for _ in 0..1024 {
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+            let path = root.join(format!(
+                "axiom-axs-axir-{}-{nanos}-{serial}",
+                std::process::id()
+            ));
+            match builder.create(&path) {
+                Ok(()) => return Self(path),
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(err) => panic!("cannot create scratch directory {path:?}: {err}"),
+            }
+        }
+        panic!("scratch directory collision retry limit exceeded");
     }
 
     fn check(&self, id: &str, base: &[u8], input: Option<&str>, code: i32, stdout: &str) {
