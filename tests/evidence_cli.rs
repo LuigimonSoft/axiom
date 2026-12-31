@@ -366,7 +366,11 @@ fn runtime_environment_cli_producer_contract() {
     }
     let _cleanup = Cleanup(temp.clone());
     let cases = temp.join("input.jsonl");
-    fs::write(&cases, b"{\"id\":1,\"op\":\"add\",\"a\":\"2\",\"b\":\"3\"}\n").unwrap();
+    fs::write(
+        &cases,
+        b"{\"id\":1,\"op\":\"add\",\"a\":\"2\",\"b\":\"3\"}\n",
+    )
+    .unwrap();
 
     let keys = ["LANG", "LC_ALL", "LC_CTYPE", "TZ"];
     let check = |name: &str, supplied: [Option<&OsStr>; 4], expected: [Option<&str>; 4]| {
@@ -421,7 +425,11 @@ fn runtime_environment_cli_producer_contract() {
                 )
             })
             .collect();
-        assert_eq!(runtime["environment"], Value::Object(observations), "{name}");
+        assert_eq!(
+            runtime["environment"],
+            Value::Object(observations),
+            "{name}"
+        );
         let verified = Command::new(bin)
             .arg("verify")
             .arg(root)
@@ -432,8 +440,7 @@ fn runtime_environment_cli_producer_contract() {
             .unwrap();
         assert!(verified.status.success(), "{name}: {verified:?}");
         assert_eq!(
-            verified.stdout,
-            b"integrity=checked replay=checked provenance=unattested\n",
+            verified.stdout, b"integrity=checked replay=checked provenance=unattested\n",
             "{name}"
         );
     };
@@ -450,9 +457,5 @@ fn runtime_environment_cli_producer_contract() {
         ["", "private-runtime-test", " C", "utc"].map(|value| Some(OsStr::new(value))),
         [None; 4],
     );
-    check(
-        "non-utf8",
-        [Some(OsStr::from_bytes(b"\xff")); 4],
-        [None; 4],
-    );
+    check("non-utf8", [Some(OsStr::from_bytes(b"\xff")); 4], [None; 4]);
 }
