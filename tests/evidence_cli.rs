@@ -459,3 +459,163 @@ fn runtime_environment_cli_producer_contract() {
     );
     check("non-utf8", [Some(OsStr::from_bytes(b"\xff")); 4], [None; 4]);
 }
+
+#[test]
+fn runtime_observation_binding_schema_contract() {
+    use axiom::axc1::{decode, Value};
+    use axiom::evidence::bind_execution;
+    use std::collections::BTreeMap;
+
+    fn at<'a>(mut value: &'a mut Value, path: &[&str]) -> &'a mut Value {
+        for key in path {
+            let Value::Object(fields) = value else {
+                panic!("fixture parent must be an object");
+            };
+            value = fields.get_mut(*key).unwrap();
+        }
+        value
+    }
+
+    fn object(value: &mut Value) -> &mut BTreeMap<String, Value> {
+        let Value::Object(fields) = value else {
+            panic!("fixture must be an object");
+        };
+        fields
+    }
+
+    let observation_paths: [&[&str]; 6] = [
+        &["runtime", "cpu_model"],
+        &["runtime", "os_version"],
+        &["runtime", "environment", "LANG"],
+        &["runtime", "environment", "LC_ALL"],
+        &["runtime", "environment", "LC_CTYPE"],
+        &["runtime", "environment", "TZ"],
+    ];
+    let runtime = decode(
+        br#"{
+            "cpu_model":{"status":"observed","value":"synthetic CPU"},
+            "os_version":{"status":"observed","value":"synthetic OS"},
+            "environment":{
+                "LANG":{"status":"observed","value":"C"},
+                "LC_ALL":{"status":"observed","value":"POSIX"},
+                "LC_CTYPE":{"status":"observed","value":"C.UTF-8"},
+                "TZ":{"status":"observed","value":"UTC"}
+            },
+            "scope":"runtime-observation"
+        }"#,
+    )
+    .unwrap();
+    let declared = decode(
+        br#"{"processor":"unknown","os":"unknown","environment_type":"unknown","specification":"unknown"}"#,
+    )
+    .unwrap();
+    let unknown = decode(br#"{"status":"unknown","value":null}"#).unwrap();
+    let bind = |manifest: &Value| bind_execution(manifest, b"input\n", b"result\n");
+    let mut modern = Vec::new();
+
+    // Establish every positive control before deriving any invalid fixture.
+    for version in 1..=4 {
+        let mut fields = BTreeMap::from([
+            ("artifact_hash".into(), Value::String("fixture".into())),
+            (
+                "schema".into(),
+                Value::String(format!("execution-preview-{version}")),
+            ),
+        ]);
+        if version >= 3 {
+            fields.insert("runtime".into(), runtime.clone());
+        }
+        if version == 4 {
+            fields.insert("declared".into(), declared.clone());
+        }
+        let manifest = Value::Object(fields);
+        assert!(bind(&manifest).is_ok(), "preview{version}/positive");
+        if version >= 3 {
+            let mut all_unknown = manifest.clone();
+            for path in observation_paths {
+                *at(&mut all_unknown, path) = unknown.clone();
+            }
+            assert!(bind(&all_unknown).is_ok(), "preview{version}/all-unknown");
+            modern.push((version, manifest));
+        }
+    }
+
+    let pair_mutations = [
+        ("observed-null", "value", Value::Null),
+        ("observed-empty", "value", Value::String(String::new())),
+        ("unknown-string", "status", Value::String("unknown".into())),
+        ("bad-status", "status", Value::String("invalid".into())),
+        ("status-type", "status", Value::Bool(true)),
+        ("value-type", "value", Value::Bool(true)),
+    ];
+    let observation_keys: &[&str] = &["status", "value"];
+    let containers: [(&[&str], &[&str]); 2] = [
+        (
+            &["runtime"],
+            &["cpu_model", "os_version", "environment", "scope"],
+        ),
+        (
+            &["runtime", "environment"],
+            &["LANG", "LC_ALL", "LC_CTYPE", "TZ"],
+        ),
+    ];
+    for (version, baseline) in modern {
+        let reject = |manifest: &Value, path: &[&str], case: &str| {
+            assert!(
+                bind(manifest).is_err(),
+                "preview{version}/{}/{case}",
+                path.join("/")
+            );
+        };
+        for path in observation_paths {
+            for (case, key, value) in &pair_mutations {
+                let mut changed = baseline.clone();
+                object(at(&mut changed, path)).insert((*key).into(), (*value).clone());
+                reject(&changed, path, case);
+            }
+        }
+        for (path, keys) in containers
+            .into_iter()
+            .chain(observation_paths.map(|path| (path, observation_keys)))
+        {
+            let mut changed = baseline.clone();
+            *at(&mut changed, path) = Value::Null;
+            reject(&changed, path, "wrong-kind");
+
+            let mut changed = baseline.clone();
+            object(at(&mut changed, path)).insert("extra".into(), Value::Null);
+            reject(&changed, path, "extra-key");
+
+            for key in keys {
+                let mut changed = baseline.clone();
+                object(at(&mut changed, path)).remove(*key).unwrap();
+                reject(&changed, path, &format!("missing-{key}"));
+
+                let mut changed = baseline.clone();
+                let fields = object(at(&mut changed, path));
+                let old = fields.remove(*key).unwrap();
+                fields.insert("extra".into(), old);
+                reject(&changed, path, &format!("substitute-{key}"));
+            }
+        }
+        let mut changed = baseline.clone();
+        object(&mut changed).remove("runtime").unwrap();
+        reject(&changed, &["runtime"], "missing");
+
+        let scope = ["runtime", "scope"];
+        for (case, value) in [
+            ("wrong-label", Value::String("other".into())),
+            ("wrong-type", Value::Bool(false)),
+        ] {
+            let mut changed = baseline.clone();
+            *at(&mut changed, &scope) = value;
+            reject(&changed, &scope, case);
+        }
+        for key in ["LANG", "LC_ALL", "LC_CTYPE", "TZ"] {
+            let path = ["runtime", "environment", key, "value"];
+            let mut changed = baseline.clone();
+            *at(&mut changed, &path) = Value::String("private-fixture".into());
+            reject(&changed, &path, "disallowed-value");
+        }
+    }
+}
