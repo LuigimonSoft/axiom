@@ -224,7 +224,11 @@ fn structural_and_parser_roster() {
         );
     }
     for (id, invalid, error) in [
-        ("C05", base.replace("bridge", &"a".repeat(129)), "AXS_SYNTAX"),
+        (
+            "C05",
+            base.replace("bridge", &"a".repeat(129)),
+            "AXS_SYNTAX",
+        ),
         ("C06", base.replace("bridge", "unit"), "AXS_SYNTAX"),
         ("C07", base.replace("bridge", "I64"), "AXS_SYNTAX"),
         ("C08", base.replace("bridge", "1bridge"), "AXS_SYNTAX"),
