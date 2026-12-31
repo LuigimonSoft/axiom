@@ -345,3 +345,114 @@ fn execution_binding_reference_contract() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn runtime_environment_cli_producer_contract() {
+    use axiom::axc1::{decode, Value};
+    use std::collections::BTreeMap;
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let bin = env!("CARGO_BIN_EXE_axiom");
+    let temp = std::env::temp_dir().join(format!("axiom-runtime-{}", std::process::id()));
+    fs::create_dir(&temp).unwrap();
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(temp.clone());
+    let cases = temp.join("input.jsonl");
+    fs::write(&cases, b"{\"id\":1,\"op\":\"add\",\"a\":\"2\",\"b\":\"3\"}\n").unwrap();
+
+    let keys = ["LANG", "LC_ALL", "LC_CTYPE", "TZ"];
+    let check = |name: &str, supplied: [Option<&OsStr>; 4], expected: [Option<&str>; 4]| {
+        let bundle = temp.join(name);
+        let mut command = Command::new(bin);
+        for (key, value) in keys.into_iter().zip(supplied) {
+            command.env_remove(key);
+            if let Some(value) = value {
+                command.env(key, value);
+            }
+        }
+        let created = command
+            .arg("certify")
+            .arg(root)
+            .arg(&cases)
+            .arg(&bundle)
+            .arg("Cargo.toml")
+            .output()
+            .unwrap();
+        assert!(created.status.success(), "{name}: {created:?}");
+        let raw = fs::read(bundle.join("certificate.json")).unwrap();
+        let Value::Object(certificate) = decode(&raw).unwrap() else {
+            panic!("certificate");
+        };
+        let Value::Object(binding) = &certificate["binding"] else {
+            panic!("binding");
+        };
+        let Value::Object(manifest) = &binding["manifest"] else {
+            panic!("manifest");
+        };
+        assert_eq!(
+            manifest["schema"],
+            Value::String("execution-preview-4".into())
+        );
+        let Value::Object(runtime) = &manifest["runtime"] else {
+            panic!("runtime");
+        };
+        let observations = keys
+            .into_iter()
+            .zip(expected)
+            .map(|(key, value)| {
+                let (status, value) = match value {
+                    Some(value) => ("observed", Value::String(value.into())),
+                    None => ("unknown", Value::Null),
+                };
+                (
+                    key.into(),
+                    Value::Object(BTreeMap::from([
+                        ("status".into(), Value::String(status.into())),
+                        ("value".into(), value),
+                    ])),
+                )
+            })
+            .collect();
+        assert_eq!(runtime["environment"], Value::Object(observations), "{name}");
+        let verified = Command::new(bin)
+            .arg("verify")
+            .arg(root)
+            .arg(&bundle)
+            .arg(bin)
+            .arg("Cargo.toml")
+            .output()
+            .unwrap();
+        assert!(verified.status.success(), "{name}: {verified:?}");
+        assert_eq!(
+            verified.stdout,
+            b"integrity=checked replay=checked provenance=unattested\n",
+            "{name}"
+        );
+    };
+
+    let allowed = ["C.UTF-8", "C", "POSIX", "Etc/UTC"];
+    check(
+        "allowed",
+        allowed.map(|value| Some(OsStr::new(value))),
+        allowed.map(Some),
+    );
+    check("absent", [None; 4], [None; 4]);
+    check(
+        "disallowed",
+        ["", "private-runtime-test", " C", "utc"].map(|value| Some(OsStr::new(value))),
+        [None; 4],
+    );
+    check(
+        "non-utf8",
+        [Some(OsStr::from_bytes(b"\xff")); 4],
+        [None; 4],
+    );
+}
