@@ -58,7 +58,10 @@ pub struct Graph {
 impl fmt::Debug for Graph {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.body {
-            Body::Legacy { operation, operands } => f
+            Body::Legacy {
+                operation,
+                operands,
+            } => f
                 .debug_struct("Graph")
                 .field("name", &self.name)
                 .field("operation", operation)
@@ -281,7 +284,10 @@ impl Graph {
     pub fn run(&self, a: i64, b: i64) -> Result<i64, ArithmeticError> {
         let inputs = [a, b];
         match &self.body {
-            Body::Legacy { operation, operands } => evaluate(
+            Body::Legacy {
+                operation,
+                operands,
+            } => evaluate(
                 *operation,
                 inputs[operands[0].index()],
                 inputs[operands[1].index()],
@@ -326,7 +332,10 @@ impl Graph {
         }
 
         match &self.body {
-            Body::Legacy { operation, operands } => {
+            Body::Legacy {
+                operation,
+                operands,
+            } => {
                 let args = operands
                     .iter()
                     .map(|i| object([("input", Value::Int(i.index() as i64))]))
@@ -377,7 +386,10 @@ impl Graph {
                     ("effects", Value::Array(vec![])),
                     ("inputs", Value::Array(vec![string("I64"), string("I64")])),
                     ("instructions", Value::Array(instructions)),
-                    ("return", object([("node", string(&bindings[*result].name))])),
+                    (
+                        "return",
+                        object([("node", string(&bindings[*result].name))]),
+                    ),
                     ("return_type", string("Result<I64,ArithmeticError>")),
                     ("schema", string("axir-p0-v1")),
                     ("unit", string(&self.name)),
@@ -421,7 +433,10 @@ impl Graph {
 
     fn projection(&self, normalized: bool) -> String {
         match &self.body {
-            Body::Legacy { operation, operands } => {
+            Body::Legacy {
+                operation,
+                operands,
+            } => {
                 let mut args = *operands;
                 if normalized && matches!(*operation, Operation::Add | Operation::Mul) {
                     args.sort();
