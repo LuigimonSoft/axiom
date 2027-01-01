@@ -84,3 +84,31 @@ fn identifier_length_boundary() {
         "AXS_SYNTAX"
     );
 }
+
+#[test]
+fn legacy_parser_compound_error_precedence() {
+    for (id, source, expected) in [
+        (
+            "extra_and_unknown_op",
+            "unit u input a:I64 b:I64 output Result<I64,ArithmeticError> effects {} return checked.pow a b end extra",
+            "AXS_SYNTAX",
+        ),
+        (
+            "bad_end_and_unknown_op",
+            "unit u input a:I64 b:I64 output Result<I64,ArithmeticError> effects {} return checked.pow a b stop",
+            "AXS_SYNTAX",
+        ),
+        (
+            "bad_end_and_invalid_operand",
+            "unit u input a:I64 b:I64 output Result<I64,ArithmeticError> effects {} return checked.add a c stop",
+            "AXS_SYNTAX",
+        ),
+        (
+            "unknown_op_and_invalid_operands",
+            "unit u input a:I64 b:I64 output Result<I64,ArithmeticError> effects {} return checked.pow c d end",
+            "AXS_UNKNOWN_OPERATION",
+        ),
+    ] {
+        assert_eq!(parse(source).unwrap_err(), expected, "{id}");
+    }
+}
