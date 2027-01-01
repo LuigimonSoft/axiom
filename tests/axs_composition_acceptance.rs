@@ -307,19 +307,15 @@ impl Report {
             &format!("{label}/status"),
             result.status.code() == Some(c.status),
         );
-        let stdout = self.check(
-            case,
-            &format!("{label}/stdout"),
-            result.stdout == c.stdout,
-        );
-        let stderr = self.check(
-            case,
-            &format!("{label}/stderr"),
-            result.stderr == c.stderr,
-        );
+        let stdout = self.check(case, &format!("{label}/stdout"), result.stdout == c.stdout);
+        let stderr = self.check(case, &format!("{label}/stderr"), result.stderr == c.stderr);
         self.outcomes.push(format!(
             "{case}/{label}: {} code={:?} stdout={}B stderr={}B",
-            if status && stdout && stderr { "PASS" } else { "FAIL" },
+            if status && stdout && stderr {
+                "PASS"
+            } else {
+                "FAIL"
+            },
             result.status.code(),
             result.stdout.len(),
             result.stderr.len()
@@ -390,12 +386,7 @@ struct Actual {
     base_identity: String,
 }
 
-fn check_graph(
-    report: &mut Report,
-    id: &str,
-    graph: &Graph,
-    p: &Positive<'_>,
-) -> Option<Actual> {
+fn check_graph(report: &mut Report, id: &str, graph: &Graph, p: &Positive<'_>) -> Option<Actual> {
     check_types(report, id, graph, &p.types);
     let envelope = graph.canonical();
     report.check(id, "library envelope", envelope == p.envelope);
@@ -469,7 +460,9 @@ fn check_evaluation_library(report: &mut Report, e: &Evaluation<'_>, p: &Positiv
     let graph = match parse(p.source) {
         Ok(g) => g,
         Err(err) => {
-            report.failures.push(format!("{}/library parse: {err}", e.id));
+            report
+                .failures
+                .push(format!("{}/library parse: {err}", e.id));
             return;
         }
     };
