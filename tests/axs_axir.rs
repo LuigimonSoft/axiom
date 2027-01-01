@@ -355,3 +355,123 @@ fn evaluation_roster() {
         );
     }
 }
+
+fn lower_source(scratch: &Scratch, id: &str, source: &[u8]) -> std::process::Output {
+    let path = scratch.0.join(format!("{id}.axs"));
+    fs::write(&path, source).unwrap();
+    Command::new(env!("CARGO_BIN_EXE_axiom"))
+        .arg("lower")
+        .arg(path)
+        .output()
+        .unwrap()
+}
+
+fn assert_cli_output(
+    id: &str,
+    out: &std::process::Output,
+    code: i32,
+    stdout: &[u8],
+    stderr: &[u8],
+) {
+    assert_eq!(out.status.code(), Some(code), "{id}: exit");
+    assert_eq!(out.stdout, stdout, "{id}: stdout");
+    assert_eq!(out.stderr, stderr, "{id}: stderr");
+}
+
+#[test]
+fn experimental_lower_cli() {
+    let scratch = Scratch::new();
+    // L01-L05 compose the new export with the existing AXIR commands.
+    for (id, s, a, b, expected) in [
+        ("L01", 2, "-7", "3", Expected::Ok("-4")),
+        ("L02", 7, "-7", "3", Expected::Ok("10")),
+        ("L03", 9, "-7", "3", Expected::Ok("49")),
+        ("L04", 14, "0", "0", Expected::Zero),
+        ("L05", 2, MAX, "1", Expected::Overflow),
+    ] {
+        let (op, x, y, digest) = STRUCTURAL[s - 1];
+        let src = source("bridge", op, x, y);
+        let unit = expected_unit("bridge", op, x, y);
+        assert_eq!(unit.len(), 262, "{id}");
+        let out = lower_source(&scratch, id, src.as_bytes());
+        assert_cli_output(id, &out, 0, unit.as_bytes(), b"");
+        let valid = format!(r#"{{"base_identity":"axc1-sha256:{digest}","valid":true}}"#);
+        scratch.check(id, &out.stdout, None, 0, &valid);
+        let input = format!(r#"["{a}","{b}"]"#);
+        let (code, stdout) = match expected {
+            Expected::Ok(value) => (0, format!(r#"{{"ok":"{value}"}}"#)),
+            Expected::Overflow => (2, diagnostic(digest, "EVAL.OVERFLOW", 1)),
+            Expected::Zero => (2, diagnostic(digest, "EVAL.DIV_ZERO", 0)),
+        };
+        scratch.check(id, &out.stdout, Some(&input), code, &stdout);
+    }
+
+    let base = source("bridge", "add", 0, 1);
+    let out = lower_source(&scratch, "L06", base.replace(' ', "\t\n").as_bytes());
+    assert_cli_output(
+        "L06",
+        &out,
+        0,
+        expected_unit("bridge", "add", 0, 1).as_bytes(),
+        b"",
+    );
+
+    let usage = b"Usage: axiom lower FILE\n";
+    let read_error = b"axiom lower: input read failed\n";
+    let out = Command::new(env!("CARGO_BIN_EXE_axiom"))
+        .arg("lower")
+        .output()
+        .unwrap();
+    assert_cli_output("L07", &out, 2, b"", usage);
+    let out = Command::new(env!("CARGO_BIN_EXE_axiom"))
+        .arg("lower")
+        .arg(scratch.0.join("L01.axs"))
+        .arg("extra")
+        .output()
+        .unwrap();
+    assert_cli_output("L08", &out, 2, b"", usage);
+    let out = Command::new(env!("CARGO_BIN_EXE_axiom"))
+        .arg("lower")
+        .arg(scratch.0.join("L09.absent"))
+        .output()
+        .unwrap();
+    assert_cli_output("L09", &out, 2, b"", read_error);
+    let out = lower_source(&scratch, "L10", &[0xff]);
+    assert_cli_output("L10", &out, 2, b"", read_error);
+
+    for (id, invalid, stderr) in [
+        (
+            "L11",
+            base.replace("bridge", &"a".repeat(129)),
+            "AXS_SYNTAX\n",
+        ),
+        (
+            "L12",
+            base.replace("checked.add", "checked.pow"),
+            "AXS_UNKNOWN_OPERATION\n",
+        ),
+        (
+            "L13",
+            base.replace("checked.add a b", "checked.add a c"),
+            "AXS_UNKNOWN_INPUT\n",
+        ),
+    ] {
+        let out = lower_source(&scratch, id, invalid.as_bytes());
+        assert_cli_output(id, &out, 2, b"", stderr.as_bytes());
+    }
+
+    let legacy_ok = "{\"ok\":\"-4\"}\n";
+    let legacy_error = "{\"error\":\"DIVISION_BY_ZERO\"}\n";
+    for (id, file, a, b, stdout) in [
+        ("L14", "L01.axs", "-7", "3", legacy_ok),
+        ("L15", "L04.axs", "0", "0", legacy_error),
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_axiom"))
+            .arg("run")
+            .arg(scratch.0.join(file))
+            .args(["--a", a, "--b", b])
+            .output()
+            .unwrap();
+        assert_cli_output(id, &out, 0, stdout.as_bytes(), b"");
+    }
+}
