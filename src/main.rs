@@ -136,12 +136,44 @@ fn verify(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn lower() -> ExitCode {
+    use std::io::Write;
+
+    let result = (|| -> Result<(), &'static str> {
+        let mut args = std::env::args_os().skip(2);
+        let file = args.next().ok_or("Usage: axiom lower FILE")?;
+        if args.next().is_some() {
+            return Err("Usage: axiom lower FILE");
+        }
+        let source = std::fs::read_to_string(file).map_err(|_| "axiom lower: input read failed")?;
+        let graph = axiom::axs::parse(&source)?;
+        let bytes = graph
+            .lower_axir_p0()
+            .map_err(|_| "axiom lower: lowering failed")?;
+        let mut stdout = std::io::stdout().lock();
+        stdout
+            .write_all(&bytes)
+            .and_then(|()| stdout.flush())
+            .map_err(|_| "axiom lower: output write failed")
+    })();
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            let _ = writeln!(std::io::stderr().lock(), "{err}");
+            ExitCode::from(2)
+        }
+    }
+}
+
 mod axir;
 mod axir_cli;
 
 fn main() -> ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("axir")) {
         return axir_cli::run();
+    }
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("lower")) {
+        return lower();
     }
     let args: Vec<String> = std::env::args().collect();
     if args.len() == 2 && args[1] == "--version" {
