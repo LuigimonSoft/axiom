@@ -63,3 +63,64 @@ axiom axir patch BASE PATCH
 ```
 
 Patch returns a structural candidate only, without applying changes or proving equivalence. See [AXIR P0.2](specification/axir-p0.md) for limits, compatibility and rollback.
+
+## Reproducible agent workflow (experimental)
+
+Reference source: `02e8f553562c9a7b70614d755fb8cf8024dbac61`. Prepare a fresh separate checkout of that commit with a fresh build directory, without resetting or cleaning existing work. The HEAD containing this guide may be later; any later revalidation requires its own SHA and evidence. From the reference checkout root, verify SHA and clean status before successfully building there; do not use a stale binary. Record actual toolchain and build; clean status does not establish artifact provenance. The following outcomes are expectations, not observations or certification. Use a fresh POSIX-compatible shell and trusted local temporary directory; keep the files and do not reuse paths or overwrite evidence. Stop on any setup, launch, redirection, write or capture failure or missing stream; do not interpret shell failures as AXIOM statuses. Saved statuses are candidate AXIOM statuses: also inspect streams and discard the capture if there is evidence of shell or write failure.
+
+```sh
+reference=02e8f553562c9a7b70614d755fb8cf8024dbac61
+actual=$(git rev-parse HEAD) || exit 1
+[ "$actual" = "$reference" ] || exit 1
+dirty=$(git status --porcelain) || exit 1
+[ -z "$dirty" ] || exit 1
+rustc -vV || exit 1
+cargo -V || exit 1
+cargo build --release --locked || exit 1
+work=$(mktemp -d) || exit 1
+printf '%s\n' "$work" || exit 1
+capture() {
+    name=$1
+    shift
+    [ -x "$1" ] || exit 1
+    (
+        exec 3>"$work/$name.stdout" 4>"$work/$name.stderr" || exit 1
+        if "$@" >&3 2>&4; then
+            status=0
+        else
+            status=$?
+        fi
+        case "$status" in
+            0|1|2) ;;
+            *) exit 1 ;;
+        esac
+        [ -f "$work/$name.stdout" ] && [ -f "$work/$name.stderr" ] || exit 1
+        printf '%s\n' "$status" >"$work/$name.status" || exit 1
+    ) || exit 1
+}
+capture run ./target/release/axiom run examples/add.axm --a 12 --b 4
+capture graph ./target/release/axiom graph examples/add.axm
+capture print ./target/release/axiom print examples/add.axm
+```
+
+Expected: all three exit 0 with empty stderr. Run emits `{"ok":"16"}` plus LF; graph emits the canonical envelope plus LF; print emits deterministic source ending in LF. The structural projection preserves name and operand order; the normalized projection omits the name and sorts references only for add/mul. Hash projections exclude the final LF. Neither AXS identity is the separate AXIR identity or a general equivalence test. See [AXS identity](specification/axs-identity.md).
+
+The following BASE is a separate copied public example named bridge, not the addition unit above or CLI-generated lowering. For programmatic export, see the library-only [Graph::lower_axir_p0](specification/axs-axir-lowering.md). The regular local files below contain exact bytes without LF.
+
+```sh
+printf '%s' '{"contract":"p0.2","effects":[],"inputs":["I64","I64"],"instructions":[{"args":[{"input":0},{"input":1}],"id":"result","op":"checked.add","type":"I64"}],"return":{"node":"result"},"return_type":"Result<I64,ArithmeticError>","schema":"axir-p0-v1","unit":"bridge"}' >"$work/base.json" || exit 1
+printf '%s' '["-7","3"]' >"$work/input.json" || exit 1
+printf '%s' '["9223372036854775807","1"]' >"$work/overflow.json" || exit 1
+capture validate ./target/release/axiom axir validate "$work/base.json"
+```
+
+Before launching either evaluation, inspect the saved validate files: status 0, envelope with `"valid":true` and `base_identity`, and empty stderr. Stop if any file is missing or differs. Only then continue:
+
+```sh
+capture evaluate ./target/release/axiom axir evaluate "$work/base.json" "$work/input.json"
+capture overflow ./target/release/axiom axir evaluate "$work/base.json" "$work/overflow.json"
+```
+
+Expected: validate exits 0 with `"valid":true` and a `base_identity` field; evaluate exits 0 with `{"ok":"-4"}`; overflow exits 2 with rule `EVAL.OVERFLOW`, rank `[0,9,0,1]` and no success value. All three normal responses have no trailing LF and empty stderr. Legacy arithmetic error envelopes can exit 0; not all legacy errors do. AXIR program errors exit 2. AXIR usage/read/output transport failures exit 1: usage reports stderr, read failure emits emergency INTERNAL.FAILURE stdout plus stderr, and output failure may leave incomplete stdout. Inherited request/patch INTERNAL.FAILURE can exit 2. Inspect both status and envelope; see [AXIR P0.2](specification/axir-p0.md).
+
+Before adopting any patch candidate, independently review and validate it; successful validation or identity alone does not establish equivalence. Do not automatically apply or commit it. For agent handoff, retain the exact source SHA, toolchain, command, input bytes, observed status and raw stdout/stderr, proposed change and independent review. Exclude credentials and private fixtures. This workflow adds no resource guarantee, certification, benchmark or measured token/time savings.
