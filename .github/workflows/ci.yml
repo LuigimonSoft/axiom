@@ -481,10 +481,11 @@ jobs:
           source = root / "src/axs.rs"
           original = source.read_bytes()
           mutants = [
-              ("descending-commutative-order", "operands.sort();",
-               "operands.sort_by(|a, b| b.cmp(a));", "preview3_identity_reference"),
-              ("retain-normalized-unit-name", "let unit = if normalized {",
-               "let unit = if false {", "semantic_identity"),
+              ("descending-commutative-order", "args.sort();",
+               "args.sort_by(|a, b| b.cmp(a));", "preview3_identity_reference"),
+              ("retain-normalized-unit-name",
+               "                    args.sort();\n                }\n                let unit = if normalized {",
+               "                    args.sort();\n                }\n                let unit = if false {", "semantic_identity"),
               ("changed-type-label", 'Self::I64 => r#"{"kind":"I64"}"#', 'Self::I64 => r#"{"kind":"Integer64"}"#',
                "preview3_identity_reference"),
           ]
