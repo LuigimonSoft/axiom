@@ -383,6 +383,8 @@ class Review:
                     clock_check()
                     if all(eof) and status is not None:
                         break
+        except KeyboardInterrupt:
+            faults.append("capture interrupted by user")
         except (OSError, Stop, ValueError) as exc:
             faults.append(str(exc))
         finally:
