@@ -30,11 +30,37 @@ enum RefValue {
     Node(usize),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 struct Binding {
     name: String,
-    operation: Operation,
-    operands: [RefValue; 2],
+    value: BindingValue,
+}
+
+#[derive(Clone)]
+enum BindingValue {
+    Binary {
+        operation: Operation,
+        operands: [RefValue; 2],
+    },
+    Const(i64),
+}
+
+// Preserve the exact established compact and pretty binary Binding Debug.
+impl fmt::Debug for Binding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut debug = f.debug_struct("Binding");
+        debug.field("name", &self.name);
+        match &self.value {
+            BindingValue::Binary {
+                operation,
+                operands,
+            } => debug
+                .field("operation", operation)
+                .field("operands", operands),
+            BindingValue::Const(value) => debug.field("literal", value),
+        };
+        debug.finish()
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -186,12 +212,22 @@ fn parse_legacy(t: &[&str]) -> Result<Graph, &'static str> {
     })
 }
 
-fn parse_composition(t: &[&str]) -> Result<Graph, &'static str> {
-    if t.len() < 24 || (t.len() - 12) % 6 != 0 {
+// Canonical decimal only, matching the signed I64 domain.
+fn const_literal(s: &str) -> Result<i64, &'static str> {
+    if s == "0" {
+        return Ok(0);
+    }
+    let digits = s.strip_prefix('-').unwrap_or(s);
+    if !matches!(digits.as_bytes().first().copied(), Some(b'1'..=b'9'))
+        || !digits.bytes().all(|b| b.is_ascii_digit())
+    {
         return Err("AXS_SYNTAX");
     }
-    let count = (t.len() - 12) / 6;
-    if !(2..=64).contains(&count)
+    s.parse().map_err(|_| "AXS_SYNTAX")
+}
+
+fn parse_composition(t: &[&str]) -> Result<Graph, &'static str> {
+    if t.len() < 22
         || t[0] != "unit"
         || !identifier(t[1])
         || t[2..9]
@@ -207,23 +243,36 @@ fn parse_composition(t: &[&str]) -> Result<Graph, &'static str> {
     {
         return Err("AXS_SYNTAX");
     }
-    // Phase A: complete framing and spelling before any semantic diagnostics.
-    for i in 0..count {
-        let p = 9 + i * 6;
-        if t[p] != "let" || t[p + 2] != "=" || !identifier_spelling(t[p + 1]) {
+    // Phase A: walk exactly five tokens for const.i64, six for all other
+    // opcode spellings. Finish framing and spelling before any phase B error.
+    let mut positions = Vec::new();
+    let mut p = 9;
+    while t.get(p) == Some(&"let") {
+        if positions.len() == 64
+            || t.get(p + 2) != Some(&"=")
+            || !identifier_spelling(t.get(p + 1).copied().ok_or("AXS_SYNTAX")?)
+        {
             return Err("AXS_SYNTAX");
         }
+        let op = t.get(p + 3).ok_or("AXS_SYNTAX")?;
+        let width = if *op == "const.i64" { 5 } else { 6 };
+        if p + width > t.len() {
+            return Err("AXS_SYNTAX");
+        }
+        positions.push(p);
+        p += width;
     }
-    let ret = 9 + count * 6;
-    if t[ret] != "return" || t[ret + 2] != "end" {
+    let count = positions.len();
+    let ret = p;
+    if !(2..=64).contains(&count) || t.len() != ret + 3 || t[ret] != "return" || t[ret + 2] != "end"
+    {
         return Err("AXS_SYNTAX");
     }
 
-    // Phase B: reserved/duplicate, operation, then left and right reference.
+    // Phase B: reserved/duplicate, operation, then literal or left/right refs.
     let mut names: Vec<String> = Vec::with_capacity(count);
     let mut bindings: Vec<Binding> = Vec::with_capacity(count);
-    for i in 0..count {
-        let p = 9 + i * 6;
+    for p in positions {
         let name = t[p + 1];
         if !identifier(name)
             || matches!(name, "let" | "a" | "b")
@@ -231,25 +280,32 @@ fn parse_composition(t: &[&str]) -> Result<Graph, &'static str> {
         {
             return Err("AXS_SYNTAX");
         }
-        let op = operation(t[p + 3])?;
-        let resolve = |s: &str, prior: &[String]| -> Result<RefValue, &'static str> {
-            if s == "a" {
-                Ok(RefValue::Input(Input::A))
-            } else if s == "b" {
-                Ok(RefValue::Input(Input::B))
-            } else if let Some(index) = prior.iter().position(|n| n.as_str() == s) {
-                Ok(RefValue::Node(index))
-            } else {
-                Err("AXS_UNKNOWN_INPUT")
+        let value = if t[p + 3] == "const.i64" {
+            BindingValue::Const(const_literal(t[p + 4])?)
+        } else {
+            let op = operation(t[p + 3])?;
+            let resolve = |s: &str, prior: &[String]| -> Result<RefValue, &'static str> {
+                if s == "a" {
+                    Ok(RefValue::Input(Input::A))
+                } else if s == "b" {
+                    Ok(RefValue::Input(Input::B))
+                } else if let Some(index) = prior.iter().position(|n| n.as_str() == s) {
+                    Ok(RefValue::Node(index))
+                } else {
+                    Err("AXS_UNKNOWN_INPUT")
+                }
+            };
+            let left = resolve(t[p + 4], &names)?;
+            let right = resolve(t[p + 5], &names)?;
+            BindingValue::Binary {
+                operation: op,
+                operands: [left, right],
             }
         };
-        let left = resolve(t[p + 4], &names)?;
-        let right = resolve(t[p + 5], &names)?;
         names.push(name.into());
         bindings.push(Binding {
             name: name.into(),
-            operation: op,
-            operands: [left, right],
+            value,
         });
     }
     // Phase C: return is a declared binding (never an input).
@@ -265,9 +321,11 @@ fn parse_composition(t: &[&str]) -> Result<Graph, &'static str> {
             continue;
         }
         reachable[i] = true;
-        for r in &bindings[i].operands {
-            if let RefValue::Node(j) = r {
-                pending.push(*j);
+        if let BindingValue::Binary { operands, .. } = &bindings[i].value {
+            for r in operands {
+                if let RefValue::Node(j) = r {
+                    pending.push(*j);
+                }
             }
         }
     }
@@ -299,9 +357,14 @@ impl Graph {
                         RefValue::Input(i) => inputs[i.index()],
                         RefValue::Node(n) => values[*n],
                     };
-                    let left = get(&binding.operands[0]);
-                    let right = get(&binding.operands[1]);
-                    values.push(evaluate(binding.operation, left, right)?);
+                    let value = match &binding.value {
+                        BindingValue::Const(value) => *value,
+                        BindingValue::Binary {
+                            operation,
+                            operands,
+                        } => evaluate(*operation, get(&operands[0]), get(&operands[1]))?,
+                    };
+                    values.push(value);
                 }
                 Ok(values[*result])
             }
@@ -362,23 +425,35 @@ impl Graph {
             Body::Composition { bindings, result } => {
                 let instructions = bindings
                     .iter()
-                    .map(|b| {
-                        let args = b
-                            .operands
-                            .iter()
-                            .map(|r| match r {
-                                RefValue::Input(i) => {
-                                    object([("input", Value::Int(i.index() as i64))])
-                                }
-                                RefValue::Node(n) => object([("node", string(&bindings[*n].name))]),
-                            })
-                            .collect();
-                        object([
-                            ("args", Value::Array(args)),
+                    .map(|b| match &b.value {
+                        BindingValue::Const(value) => object([
                             ("id", string(&b.name)),
-                            ("op", string(op_name(b.operation))),
+                            ("literal", string(&value.to_string())),
+                            ("op", string("const.i64")),
                             ("type", string("I64")),
-                        ])
+                        ]),
+                        BindingValue::Binary {
+                            operation,
+                            operands,
+                        } => {
+                            let args = operands
+                                .iter()
+                                .map(|r| match r {
+                                    RefValue::Input(i) => {
+                                        object([("input", Value::Int(i.index() as i64))])
+                                    }
+                                    RefValue::Node(n) => {
+                                        object([("node", string(&bindings[*n].name))])
+                                    }
+                                })
+                                .collect();
+                            object([
+                                ("args", Value::Array(args)),
+                                ("id", string(&b.name)),
+                                ("op", string(op_name(*operation))),
+                                ("type", string("I64")),
+                            ])
+                        }
                     })
                     .collect();
                 encode(&object([
@@ -417,13 +492,23 @@ impl Graph {
                         RefValue::Input(i) => i.name().to_owned(),
                         RefValue::Node(n) => bindings[*n].name.clone(),
                     };
-                    out.push_str(&format!(
-                        "let {} = {} {} {}\n",
-                        b.name,
-                        op_name(b.operation),
-                        name(&b.operands[0]),
-                        name(&b.operands[1])
-                    ));
+                    match &b.value {
+                        BindingValue::Const(value) => {
+                            out.push_str(&format!("let {} = const.i64 {}\n", b.name, value));
+                        }
+                        BindingValue::Binary {
+                            operation,
+                            operands,
+                        } => {
+                            out.push_str(&format!(
+                                "let {} = {} {} {}\n",
+                                b.name,
+                                op_name(*operation),
+                                name(&operands[0]),
+                                name(&operands[1])
+                            ));
+                        }
+                    }
                 }
                 out.push_str(&format!("return {}\nend\n", bindings[*result].name));
                 out
@@ -463,35 +548,61 @@ impl Graph {
                     if i > 0 {
                         nodes.push(',');
                     }
-                    let mut refs = b.operands.clone();
-                    if normalized && matches!(b.operation, Operation::Add | Operation::Mul) {
-                        refs.sort_by_key(|r| ref_key(r, bindings));
+                    match &b.value {
+                        BindingValue::Const(value) => nodes.push_str(&format!(
+                            "{{\"id\":\"{}\",\"literal\":\"{}\",\"op\":\"const.i64\",\"type\":{}}}",
+                            b.name,
+                            value,
+                            Type::I64.canonical_json()
+                        )),
+                        BindingValue::Binary {
+                            operation,
+                            operands,
+                        } => {
+                            let mut refs = operands.clone();
+                            if normalized && matches!(*operation, Operation::Add | Operation::Mul) {
+                                refs.sort_by_key(|r| ref_key(r, bindings));
+                            }
+                            let json = |r: &RefValue| match r {
+                                RefValue::Input(input) => {
+                                    format!("{{\"input\":{}}}", input.index())
+                                }
+                                RefValue::Node(n) => {
+                                    format!("{{\"node\":\"{}\"}}", bindings[*n].name)
+                                }
+                            };
+                            nodes.push_str(&format!(
+                                "{{\"args\":[{},{}],\"id\":\"{}\",\"op\":\"{}\",\"type\":{}}}",
+                                json(&refs[0]),
+                                json(&refs[1]),
+                                b.name,
+                                op_name(*operation),
+                                Type::I64.canonical_json()
+                            ));
+                        }
                     }
-                    let json = |r: &RefValue| match r {
-                        RefValue::Input(input) => format!("{{\"input\":{}}}", input.index()),
-                        RefValue::Node(n) => format!("{{\"node\":\"{}\"}}", bindings[*n].name),
-                    };
-                    nodes.push_str(&format!(
-                        "{{\"args\":[{},{}],\"id\":\"{}\",\"op\":\"{}\",\"type\":{}}}",
-                        json(&refs[0]),
-                        json(&refs[1]),
-                        b.name,
-                        op_name(b.operation),
-                        Type::I64.canonical_json()
-                    ));
                 }
                 let unit = if normalized {
                     String::new()
                 } else {
                     format!(",\"unit\":\"{}\"", self.name)
                 };
+                let schema = if bindings
+                    .iter()
+                    .any(|b| matches!(&b.value, BindingValue::Const(_)))
+                {
+                    "axs-composition-preview-2"
+                } else {
+                    "axs-composition-preview-1"
+                };
                 format!(
-                    "{{\"effects\":[],\"inputs\":[{},{}],\"nodes\":[{}],\"return\":{{\"node\":\"{}\"}},\"return_type\":{},\"schema\":\"axs-composition-preview-1\"{}}}",
+                    "{{\"effects\":[],\"inputs\":[{},{}],\"nodes\":[{}],\"return\":{{\"node\":\"{}\"}},\"return_type\":{},\"schema\":\"{}\"{}}}",
                     Type::I64.canonical_json(),
                     Type::I64.canonical_json(),
                     nodes,
                     bindings[*result].name,
                     Type::ResultI64ArithmeticError.canonical_json(),
+                    schema,
                     unit
                 )
             }
