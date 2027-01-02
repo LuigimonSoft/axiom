@@ -124,3 +124,45 @@ capture overflow ./target/release/axiom axir evaluate "$work/base.json" "$work/o
 Expected: validate exits 0 with `"valid":true` and a `base_identity` field; evaluate exits 0 with `{"ok":"-4"}`; overflow exits 2 with rule `EVAL.OVERFLOW`, rank `[0,9,0,1]` and no success value. All three normal responses have no trailing LF and empty stderr. Legacy arithmetic error envelopes can exit 0; not all legacy errors do. AXIR program errors exit 2. AXIR usage/read/output transport failures exit 1: usage reports stderr, read failure emits emergency INTERNAL.FAILURE stdout plus stderr, and output failure may leave incomplete stdout. Inherited request/patch INTERNAL.FAILURE can exit 2. Inspect both status and envelope; see [AXIR P0.2](specification/axir-p0.md).
 
 Before adopting any patch candidate, independently review and validate it; successful validation or identity alone does not establish equivalence. Do not automatically apply or commit it. For agent handoff, retain the exact source SHA, toolchain, command, input bytes, observed status and raw stdout/stderr, proposed change and independent review. Exclude credentials and private fixtures. This workflow adds no resource guarantee, certification, benchmark or measured token/time savings.
+
+### Optional local finite AXIR review (experimental pilot)
+
+For an already built, trusted AXIOM executable, the optional Python 3 standard-library
+helper collects evidence for a **user-supplied** AXIR patch and a finite ordered list
+of explicit inputs. It does not generate, apply, edit, commit or approve changes.
+Use existing Linux/macOS resources only, with trusted stable absolute local paths:
+an executable, base, patch, existing output parent and 1–64 input files. The
+parent must be separate from the work being reviewed; keep the evidence for human
+review. The positional form (replace every placeholder with an absolute path) is:
+
+```text
+python3 scripts/axir_review.py ABS_EXE ABS_BASE ABS_PATCH ABS_OUTPUT_PARENT ABS_INPUT [ABS_INPUT ...]
+```
+
+The helper snapshots supplied bytes into a fresh private directory, validates the
+base, requests a structural candidate from the existing AXIR CLI, validates that
+candidate, then observes base/candidate evaluation in order for every supplied
+input. It retains separate raw stdout/stderr and metadata for each attempted
+call, plus a human-readable report. The first fatal condition stops later calls;
+a checked arithmetic program error can be a completed observation. Exit 0 means
+all finite pairs were observed (with or without observed differences), not that
+the patch is correct; exit 1 means incomplete. A partial prefix is never a
+complete no-change result. No global equivalence, repair proof, security,
+sandbox, performance or public API guarantee is made.
+
+The pilot admits a narrower printable-ASCII JSON subset than the product; local
+subset rejection is incomplete, not a product diagnostic. Operational bounds:
+30 seconds per child, 600 seconds for the child-stage window, 4 MiB stdout and
+64 KiB stderr per call, 64 MiB aggregate capture, 1 MiB serialized candidate;
+source caps 128 MiB executable, 2 MiB base, 256 KiB patch and 64 KiB per input.
+Local filesystem/OS stalls are not hard bounded. The tool trusts the supplied
+executable, environment and directory hierarchy; it is not an adversarial
+isolation or network sandbox. Nothing is applied to the originals, and the
+tool does not clean up evidence automatically.
+
+The public expected-only R01–R13 M1 pilot is separate from ordinary product tests;
+it requires the independently pinned 33 fixtures, an explicit executable and a
+trusted absolute test parent. Planned per profile: 57 AXIR calls, 52 accepted
+responses, 10 completed pairs, 6 observed differences and 13 workflow
+classifications. The optional fault/seam roster is outside this pilot; no
+measurement or test result is claimed from the preparation alone.
