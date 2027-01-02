@@ -124,3 +124,50 @@ capture overflow ./target/release/axiom axir evaluate "$work/base.json" "$work/o
 Expectativas: validate termina con estado 0, `"valid":true` y un campo `base_identity`; evaluate termina con estado 0 y `{"ok":"-4"}`; overflow termina con estado 2, regla `EVAL.OVERFLOW`, rango `[0,9,0,1]` y sin valor de éxito. Las tres respuestas normales carecen de LF final y tienen stderr vacío. Las envolturas de error aritmético legado pueden terminar con estado 0; no todos los errores legados lo hacen. Los errores de programa AXIR terminan con estado 2. Los fallos AXIR de uso, lectura o transporte de salida terminan con estado 1: el uso informa por stderr, el fallo de lectura emite INTERNAL.FAILURE de emergencia por stdout más stderr y el fallo de salida puede dejar stdout incompleto. INTERNAL.FAILURE heredado de request/patch puede terminar con estado 2. Inspecciona tanto el estado como la envoltura; véase [AXIR P0.2](specification/axir-p0.md).
 
 Antes de adoptar cualquier candidato de patch, revísalo y valídalo independientemente; la validación satisfactoria o la identidad por sí solas no establecen equivalencia. No lo apliques ni hagas commit automáticamente. Para el traspaso entre agentes, conserva el SHA exacto de la fuente, las herramientas, el comando, los bytes de entrada, el estado observado y stdout/stderr originales, el cambio propuesto y la revisión independiente. Excluye credenciales y fixtures privados. Este flujo no añade garantías de recursos, certificación, benchmark ni ahorros medidos de tokens o tiempo.
+
+### Revisión local finita de AXIR opcional (piloto experimental)
+
+Para un ejecutable AXIOM ya compilado y confiable, la herramienta opcional de
+Python 3 y biblioteca estándar recoge evidencia de un parche AXIR **aportado por
+el usuario** y una lista finita y ordenada de entradas explícitas. No genera,
+aplica, edita, confirma ni aprueba cambios. Usa únicamente los recursos existentes
+de Linux/macOS, con rutas locales absolutas, confiables y estables: ejecutable,
+base, parche, directorio de salida existente y 1–64 archivos de entrada. El
+directorio debe estar separado del trabajo revisado; conserva la evidencia para
+revisión humana. La forma posicional (sustituye cada marcador por una ruta
+absoluta) es:
+
+```text
+python3 scripts/axir_review.py ABS_EXE ABS_BASE ABS_PATCH ABS_OUTPUT_PARENT ABS_INPUT [ABS_INPUT ...]
+```
+
+La herramienta copia los bytes suministrados a un directorio privado nuevo,
+valida la base, solicita un candidato estructural a la CLI AXIR existente,
+valida el candidato y observa la evaluación de base/candidato en orden para
+cada entrada aportada. Conserva stdout/stderr crudos y metadatos separados por
+intento, además de un informe legible. El primer fallo fatal impide llamadas
+posteriores; un error aritmético comprobado del programa puede ser una
+observación completada. El código de salida 0 significa que se observaron todos
+los pares finitos (con o sin diferencias observadas), no que el parche sea
+correcto; 1 significa incompleto. Un prefijo parcial nunca equivale a un resultado
+completo sin cambios. No se garantiza equivalencia global, prueba de reparación,
+seguridad, aislamiento, rendimiento ni API pública.
+
+El piloto admite un subconjunto JSON ASCII imprimible más estrecho que el
+producto; el rechazo local del subconjunto es incompleto, no un diagnóstico del
+producto. Límites operativos: 30 segundos por proceso, 600 segundos para la
+ventana de etapas con procesos, 4 MiB de stdout y 64 KiB de stderr por llamada,
+64 MiB de captura acumulada, 1 MiB de candidato serializado; límites de origen
+de 128 MiB para ejecutable, 2 MiB para base, 256 KiB para parche y 64 KiB por
+entrada. No hay límite temporal estricto ante bloqueos del sistema de archivos
+o del SO. Se confía en el ejecutable, entorno y jerarquía de directorios
+aportados; no es un aislamiento adversarial ni de red. No se aplica nada a los
+originales ni se elimina automáticamente la evidencia.
+
+El piloto público R01–R13 M1 de expectativas independientes es independiente de
+las pruebas ordinarias del producto; requiere los 33 fixtures con pins
+independientes, un ejecutable explícito y un directorio absoluto de pruebas
+confiable. Por perfil se prevén 57 llamadas AXIR, 52 respuestas aceptadas, 10
+pares completados, 6 diferencias observadas y 13 clasificaciones de flujo. El
+roster opcional de fallos/seam queda fuera de este piloto; la preparación por sí
+sola no acredita medición ni resultado de pruebas.
